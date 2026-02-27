@@ -1,0 +1,15 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "TypeScript Check",
+			"type": "shell",
+			"command": "npx tsc --noEmit && echo BUILD_SUCCESS || echo BUILD_FAILED"
+		},
+		{
+			"label": "TypeScript Build Check",
+			"type": "shell",
+			"command": "npx tsc --noEmit; Write-Host \"EXIT:$LASTEXITCODE\""
+		}
+	]
+}
