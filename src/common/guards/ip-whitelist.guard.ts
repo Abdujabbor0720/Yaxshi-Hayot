@@ -28,10 +28,11 @@ export class IpWhitelistGuard implements CanActivate {
   private readonly whitelistedIps: string[];
 
   constructor(private readonly configService: ConfigService) {
-    const ipsString = this.configService.get<string>('ADMIN_WHITELISTED_IPS') || '';
+    const ipsString =
+      this.configService.get<string>('ADMIN_WHITELISTED_IPS') || '';
     this.whitelistedIps = ipsString
       .split(',')
-      .map(ip => ip.trim())
+      .map((ip) => ip.trim())
       .filter(Boolean);
 
     if (this.whitelistedIps.length > 0) {
@@ -40,7 +41,7 @@ export class IpWhitelistGuard implements CanActivate {
       );
     } else {
       this.logger.warn(
-        '⚠️ ADMIN_WHITELISTED_IPS sozlanmagan — IP cheklash O\'CHIRILGAN',
+        "⚠️ ADMIN_WHITELISTED_IPS sozlanmagan — IP cheklash O'CHIRILGAN",
       );
     }
   }
@@ -59,17 +60,15 @@ export class IpWhitelistGuard implements CanActivate {
     }
 
     // IP tekshiruvi — aniq mos yoki CIDR range
-    const isAllowed = this.whitelistedIps.some(
-      whitelistedIp => this.isIpMatch(clientIp, whitelistedIp),
+    const isAllowed = this.whitelistedIps.some((whitelistedIp) =>
+      this.isIpMatch(clientIp, whitelistedIp),
     );
 
     if (!isAllowed) {
       this.logger.warn(
         `🚫 IP bloklandi: ${clientIp} — whitelisted: [${this.whitelistedIps.join(', ')}]`,
       );
-      throw new ForbiddenException(
-        `IP manzil (${clientIp}) ruxsat etilmagan`,
-      );
+      throw new ForbiddenException(`IP manzil (${clientIp}) ruxsat etilmagan`);
     }
 
     return true;

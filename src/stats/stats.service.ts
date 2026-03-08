@@ -34,7 +34,13 @@
  * └─────────────────────────────────────────────────────────────────┘
  */
 
-import { Injectable, Logger, Inject, OnModuleInit, OnModuleDestroy, forwardRef } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  Inject,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -43,10 +49,11 @@ import { Cron } from '@nestjs/schedule';
 import * as os from 'os';
 import { User, UserRole } from '../users/entities/user.entity.js';
 import { Booking, BookingStatus } from '../bookings/entities/booking.entity.js';
-import { ModerationLog, ModerationStatus } from '../moderation/entities/moderation-log.entity.js';
-import { Message } from '../chat/entities/message.entity.js';
+import {
+  ModerationLog,
+  ModerationStatus,
+} from '../moderation/entities/moderation-log.entity.js';
 import { Stadium } from '../stadiums/entities/stadium.entity.js';
-import { ConnectionManager } from '../chat/services/connection-manager.service.js';
 import { MetricsService } from '../common/metrics/metrics.service.js';
 
 // ================================================================
@@ -58,48 +65,45 @@ const STATS_HASH = 'stats:counters';
 /** Redis hash field nomlari — 30 ta counter */
 const F = {
   // ── Foydalanuvchilar ──
-  usersTotal:           'users:total',
-  usersActive:          'users:active',
-  usersInactive:        'users:inactive',
-  usersVerified:        'users:verified',
-  usersRoleUser:        'users:role:user',
-  usersRoleAdmin:       'users:role:admin',
-  usersRoleSuperadmin:  'users:role:superadmin',
-  todayNewUsers:        'today:new_users',
-  monthNewUsers:        'month:new_users',
-  yearNewUsers:         'year:new_users',
+  usersTotal: 'users:total',
+  usersActive: 'users:active',
+  usersInactive: 'users:inactive',
+  usersRoleUser: 'users:role:user',
+  usersRoleAdmin: 'users:role:admin',
+  usersRoleSuperadmin: 'users:role:superadmin',
+  todayNewUsers: 'today:new_users',
+  monthNewUsers: 'month:new_users',
+  yearNewUsers: 'year:new_users',
 
-  // ── Chat ──
-  todayMessages:        'today:messages',
-  todayFlagged:         'today:flagged',
-  moderationPending:    'mod:pending',
-  chatRoomsTotal:       'chat:rooms',
+  // ── Moderation ──
+  todayFlagged: 'today:flagged',
+  moderationPending: 'mod:pending',
 
   // ── Bookings ──
-  bookingsTotal:        'bookings:total',
-  todayBookings:        'today:bookings',
-  monthBookings:        'month:bookings',
-  yearBookings:         'year:bookings',
-  bookingsPending:      'bookings:pending',
-  todayRejected:        'today:rejected',
-  todayAccepted:        'today:accepted',
+  bookingsTotal: 'bookings:total',
+  todayBookings: 'today:bookings',
+  monthBookings: 'month:bookings',
+  yearBookings: 'year:bookings',
+  bookingsPending: 'bookings:pending',
+  todayRejected: 'today:rejected',
+  todayAccepted: 'today:accepted',
 
   // ── Stadiums ──
-  stadiumsTotal:        'stadiums:total',
-  stadiumsActive:       'stadiums:active',
+  stadiumsTotal: 'stadiums:total',
+  stadiumsActive: 'stadiums:active',
 
   // ── Comments ──
-  commentsTotal:        'comments:total',
+  commentsTotal: 'comments:total',
 
   // ── AI Moderation ──
-  aiTotalChecks:        'ai:total_checks',
-  aiTodayChecks:        'ai:today_checks',
+  aiTotalChecks: 'ai:total_checks',
+  aiTodayChecks: 'ai:today_checks',
 
   // ── Moderation status taqsimoti ──
-  modTotal:             'mod:total',
-  modApproved:          'mod:approved',
-  modEdited:            'mod:edited',
-  modRejected:          'mod:rejected',
+  modTotal: 'mod:total',
+  modApproved: 'mod:approved',
+  modEdited: 'mod:edited',
+  modRejected: 'mod:rejected',
 } as const;
 
 /** Eksport — boshqa modullar uchun */
@@ -132,11 +136,9 @@ export interface StatsSummary {
     todayNew: number;
     activePercent: number;
   };
-  chat: {
-    todayMessages: number;
+  moderation: {
     todayFlagged: number;
     pendingModeration: number;
-    totalRooms: number;
   };
   bookings: {
     todayTotal: number;
@@ -170,7 +172,6 @@ export interface AdminDashboardStats {
     rollar: Array<{ rol: string; soni: number }>;
     faol: number;
     nofaol: number;
-    emailTasdiqlangan: number;
   };
   bugungi: {
     yangiFoydalanuvchilar: number;
@@ -217,14 +218,10 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
     private readonly bookingRepository: Repository<Booking>,
     @InjectRepository(ModerationLog)
     private readonly moderationLogRepository: Repository<ModerationLog>,
-    @InjectRepository(Message)
-    private readonly messageRepository: Repository<Message>,
     @InjectRepository(Stadium)
     private readonly stadiumRepository: Repository<Stadium>,
     @Inject(CACHE_MANAGER)
     private readonly cacheManager: Cache,
-    @Inject(forwardRef(() => ConnectionManager))
-    private readonly connectionManager: ConnectionManager,
     private readonly metricsService: MetricsService,
   ) {}
 
@@ -232,7 +229,7 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
   // LIFECYCLE
   // ================================================================
 
-  async onModuleInit(): Promise<void> {
+  onModuleInit(): void {
     // Event loop lag monitor — har 2 soniyada
     this.lagInterval = setInterval(() => {
       const start = Date.now();
@@ -245,7 +242,7 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
     this._redisClient = this.getRedisClient();
 
     // Boshlang'ich DB → Redis sync (bir martalik, startup)
-    this.nightlyDatabaseSync().catch(err =>
+    this.nightlyDatabaseSync().catch((err) =>
       this.logger.warn(`Boshlang'ich sync xatolik: ${err.message}`),
     );
   }
@@ -287,16 +284,17 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
     if (cached) return cached;
 
     const counters = await this.getAllCounters();
-    const online = this.connectionManager.getUniqueUsers();
+    const online = 0; // Chat moduli olib tashlandi
     const system = this.getSystemHealth();
 
-    const aiModeration = this.l1Get<StatsSummary['aiModeration']>('ai:analytics')
-      || {
-        topViolationTypes: [],
-        totalChecks: counters[F.aiTotalChecks],
-        todayChecks: counters[F.aiTodayChecks],
-        averageConfidence: 0,
-      };
+    const aiModeration = this.l1Get<StatsSummary['aiModeration']>(
+      'ai:analytics',
+    ) || {
+      topViolationTypes: [],
+      totalChecks: counters[F.aiTotalChecks],
+      todayChecks: counters[F.aiTodayChecks],
+      averageConfidence: 0,
+    };
 
     const usersTotal = counters[F.usersTotal];
 
@@ -305,13 +303,12 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         total: usersTotal,
         online,
         todayNew: counters[F.todayNewUsers],
-        activePercent: usersTotal > 0 ? Math.round((online / usersTotal) * 1000) / 10 : 0,
+        activePercent:
+          usersTotal > 0 ? Math.round((online / usersTotal) * 1000) / 10 : 0,
       },
-      chat: {
-        todayMessages: counters[F.todayMessages],
+      moderation: {
         todayFlagged: counters[F.todayFlagged],
         pendingModeration: counters[F.moderationPending],
-        totalRooms: counters[F.chatRoomsTotal],
       },
       bookings: {
         todayTotal: counters[F.todayBookings],
@@ -359,10 +356,9 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
           { rol: 'user', soni: c[F.usersRoleUser] },
           { rol: 'admin', soni: c[F.usersRoleAdmin] },
           { rol: 'superadmin', soni: c[F.usersRoleSuperadmin] },
-        ].filter(r => r.soni > 0),
+        ].filter((r) => r.soni > 0),
         faol: c[F.usersActive],
         nofaol: c[F.usersInactive],
-        emailTasdiqlangan: c[F.usersVerified],
       },
       bugungi: {
         yangiFoydalanuvchilar: c[F.todayNewUsers],
@@ -483,7 +479,9 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
    *
    * @param ops — [field, amount] juftliklari
    */
-  async pipelineHincrby(ops: Array<[field: string, amount: number]>): Promise<void> {
+  async pipelineHincrby(
+    ops: Array<[field: string, amount: number]>,
+  ): Promise<void> {
     if (ops.length === 0) return;
     try {
       const client = this._redisClient || this.getRedisClient();
@@ -500,7 +498,9 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       }
 
       // Fallback — parallel HINCRBY (eski Redis client)
-      await Promise.all(ops.map(([field, amount]) => this.hincrby(field, amount)));
+      await Promise.all(
+        ops.map(([field, amount]) => this.hincrby(field, amount)),
+      );
     } catch {
       // Redis xatoligi — statistikani buzmasin
     }
@@ -523,11 +523,6 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       [F.monthNewUsers, 1],
       [F.yearNewUsers, 1],
     ]);
-  }
-
-  /** AuthService — email tasdiqlanganda */
-  async onEmailVerified(): Promise<void> {
-    await this.hincrby(F.usersVerified, 1);
   }
 
   /** AdminService — foydalanuvchi bloklanganda */
@@ -564,13 +559,10 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** AdminService — foydalanuvchi o'chirilganda */
-  async onUserDeleted(wasActive: boolean, wasVerified: boolean, role: string): Promise<void> {
-    const ops: Array<[string, number]> = [
-      [F.usersTotal, -1],
-    ];
+  async onUserDeleted(wasActive: boolean, role: string): Promise<void> {
+    const ops: Array<[string, number]> = [[F.usersTotal, -1]];
     if (wasActive) ops.push([F.usersActive, -1]);
     else ops.push([F.usersInactive, -1]);
-    if (wasVerified) ops.push([F.usersVerified, -1]);
     const roleFieldMap: Record<string, string> = {
       [UserRole.USER]: F.usersRoleUser,
       [UserRole.ADMIN]: F.usersRoleAdmin,
@@ -579,18 +571,6 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
     const rf = roleFieldMap[role];
     if (rf) ops.push([rf, -1]);
     await this.pipelineHincrby(ops);
-  }
-
-  // ── Chat ──
-
-  /** ChatGateway.handleSendMessage() */
-  async incrTodayMessages(): Promise<void> {
-    await this.hincrby(F.todayMessages, 1);
-  }
-
-  /** ChatGateway — yangi room yaratilganda */
-  async incrChatRooms(): Promise<void> {
-    await this.hincrby(F.chatRoomsTotal, 1);
   }
 
   // ── Bookings ──
@@ -735,12 +715,10 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         usersTotal,
         usersActive,
         usersInactive,
-        usersVerified,
         userRoleCounts,
         todayNewUsers,
         monthNewUsers,
         yearNewUsers,
-        todayMessages,
         todayBookings,
         monthBookings,
         yearBookings,
@@ -752,7 +730,6 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         moderationPending,
         stadiumsTotal,
         stadiumsActive,
-        chatRooms,
         aiTotalChecks,
         aiTodayChecks,
         commentsTotal,
@@ -762,56 +739,76 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         this.userRepository.count(),
         this.userRepository.count({ where: { isActive: true } }),
         this.userRepository.count({ where: { isActive: false } }),
-        this.userRepository.count({ where: { isEmailVerified: true } }),
-        this.userRepository.createQueryBuilder('u')
+        this.userRepository
+          .createQueryBuilder('u')
           .select('u.role', 'role')
           .addSelect('COUNT(*)', 'count')
           .groupBy('u.role')
           .getRawMany<{ role: string; count: string }>(),
-        this.userRepository.createQueryBuilder('u')
-          .where('u.createdAt >= :today', { today }).getCount(),
-        this.userRepository.createQueryBuilder('u')
-          .where('u.createdAt >= :monthStart', { monthStart }).getCount(),
-        this.userRepository.createQueryBuilder('u')
-          .where('u.createdAt >= :yearStart', { yearStart }).getCount(),
-        // Messages
-        this.messageRepository.createQueryBuilder('m')
-          .where('m.createdAt >= :today', { today }).getCount(),
+        this.userRepository
+          .createQueryBuilder('u')
+          .where('u.createdAt >= :today', { today })
+          .getCount(),
+        this.userRepository
+          .createQueryBuilder('u')
+          .where('u.createdAt >= :monthStart', { monthStart })
+          .getCount(),
+        this.userRepository
+          .createQueryBuilder('u')
+          .where('u.createdAt >= :yearStart', { yearStart })
+          .getCount(),
         // Bookings
-        this.bookingRepository.createQueryBuilder('b')
-          .where('b.createdAt >= :today', { today }).getCount(),
-        this.bookingRepository.createQueryBuilder('b')
-          .where('b.createdAt >= :monthStart', { monthStart }).getCount(),
-        this.bookingRepository.createQueryBuilder('b')
-          .where('b.createdAt >= :yearStart', { yearStart }).getCount(),
+        this.bookingRepository
+          .createQueryBuilder('b')
+          .where('b.createdAt >= :today', { today })
+          .getCount(),
+        this.bookingRepository
+          .createQueryBuilder('b')
+          .where('b.createdAt >= :monthStart', { monthStart })
+          .getCount(),
+        this.bookingRepository
+          .createQueryBuilder('b')
+          .where('b.createdAt >= :yearStart', { yearStart })
+          .getCount(),
         this.bookingRepository.count(),
-        this.bookingRepository.count({ where: { status: BookingStatus.PENDING } }),
-        this.bookingRepository.createQueryBuilder('b')
+        this.bookingRepository.count({
+          where: { status: BookingStatus.PENDING },
+        }),
+        this.bookingRepository
+          .createQueryBuilder('b')
           .where('b.createdAt >= :today', { today })
-          .andWhere('b.status = :status', { status: BookingStatus.REJECTED }).getCount(),
-        this.bookingRepository.createQueryBuilder('b')
+          .andWhere('b.status = :status', { status: BookingStatus.REJECTED })
+          .getCount(),
+        this.bookingRepository
+          .createQueryBuilder('b')
           .where('b.createdAt >= :today', { today })
-          .andWhere('b.status = :status', { status: BookingStatus.ACCEPTED }).getCount(),
+          .andWhere('b.status = :status', { status: BookingStatus.ACCEPTED })
+          .getCount(),
         // Moderation
-        this.moderationLogRepository.createQueryBuilder('m')
+        this.moderationLogRepository
+          .createQueryBuilder('m')
           .where('m.createdAt >= :today', { today })
-          .andWhere('m.status != :approved', { approved: ModerationStatus.APPROVED }).getCount(),
-        this.moderationLogRepository.count({ where: { status: ModerationStatus.PENDING } }),
+          .andWhere('m.status != :approved', {
+            approved: ModerationStatus.APPROVED,
+          })
+          .getCount(),
+        this.moderationLogRepository.count({
+          where: { status: ModerationStatus.PENDING },
+        }),
         // Stadiums
         this.stadiumRepository.count(),
         this.stadiumRepository.count({ where: { isActive: true } }),
-        // Chat rooms
-        this.messageRepository.createQueryBuilder('msg')
-          .select('COUNT(DISTINCT msg.roomId)', 'cnt').getRawOne()
-          .then(r => parseInt(r?.cnt || '0', 10)),
         // AI checks
         this.moderationLogRepository.count(),
-        this.moderationLogRepository.createQueryBuilder('m')
-          .where('m.createdAt >= :today', { today }).getCount(),
+        this.moderationLogRepository
+          .createQueryBuilder('m')
+          .where('m.createdAt >= :today', { today })
+          .getCount(),
         // Comments
         this.countComments(),
         // Moderation status distribution
-        this.moderationLogRepository.createQueryBuilder('log')
+        this.moderationLogRepository
+          .createQueryBuilder('log')
           .select('log.status', 'status')
           .addSelect('COUNT(*)', 'count')
           .groupBy('log.status')
@@ -825,13 +822,21 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       }
 
       // Parse moderation status counts
-      let modApproved = 0, modEdited = 0, modRejected = 0;
+      let modApproved = 0,
+        modEdited = 0,
+        modRejected = 0;
       for (const row of modStatusCounts) {
         const cnt = parseInt(row.count, 10) || 0;
         switch (row.status) {
-          case ModerationStatus.APPROVED: modApproved = cnt; break;
-          case ModerationStatus.EDITED: modEdited = cnt; break;
-          case ModerationStatus.REJECTED: modRejected = cnt; break;
+          case ModerationStatus.APPROVED:
+            modApproved = cnt;
+            break;
+          case ModerationStatus.EDITED:
+            modEdited = cnt;
+            break;
+          case ModerationStatus.REJECTED:
+            modRejected = cnt;
+            break;
         }
       }
 
@@ -839,36 +844,33 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       const client = this._redisClient || this.getRedisClient();
       if (client?.hSet) {
         const data: Record<string, string> = {
-          [F.usersTotal]:          String(usersTotal),
-          [F.usersActive]:         String(usersActive),
-          [F.usersInactive]:       String(usersInactive),
-          [F.usersVerified]:       String(usersVerified),
-          [F.usersRoleUser]:       String(roleMap[UserRole.USER] || 0),
-          [F.usersRoleAdmin]:      String(roleMap[UserRole.ADMIN] || 0),
+          [F.usersTotal]: String(usersTotal),
+          [F.usersActive]: String(usersActive),
+          [F.usersInactive]: String(usersInactive),
+          [F.usersRoleUser]: String(roleMap[UserRole.USER] || 0),
+          [F.usersRoleAdmin]: String(roleMap[UserRole.ADMIN] || 0),
           [F.usersRoleSuperadmin]: String(roleMap[UserRole.SUPERADMIN] || 0),
-          [F.todayNewUsers]:       String(todayNewUsers),
-          [F.monthNewUsers]:       String(monthNewUsers),
-          [F.yearNewUsers]:        String(yearNewUsers),
-          [F.todayMessages]:       String(todayMessages),
-          [F.todayBookings]:       String(todayBookings),
-          [F.monthBookings]:       String(monthBookings),
-          [F.yearBookings]:        String(yearBookings),
-          [F.bookingsTotal]:       String(bookingsTotal),
-          [F.bookingsPending]:     String(bookingsPending),
-          [F.todayRejected]:       String(todayRejected),
-          [F.todayAccepted]:       String(todayAccepted),
-          [F.todayFlagged]:        String(todayFlagged),
-          [F.moderationPending]:   String(moderationPending),
-          [F.stadiumsTotal]:       String(stadiumsTotal),
-          [F.stadiumsActive]:      String(stadiumsActive),
-          [F.chatRoomsTotal]:      String(chatRooms),
-          [F.aiTotalChecks]:       String(aiTotalChecks),
-          [F.aiTodayChecks]:       String(aiTodayChecks),
-          [F.commentsTotal]:       String(commentsTotal),
-          [F.modTotal]:            String(aiTotalChecks),
-          [F.modApproved]:         String(modApproved),
-          [F.modEdited]:           String(modEdited),
-          [F.modRejected]:         String(modRejected),
+          [F.todayNewUsers]: String(todayNewUsers),
+          [F.monthNewUsers]: String(monthNewUsers),
+          [F.yearNewUsers]: String(yearNewUsers),
+          [F.todayBookings]: String(todayBookings),
+          [F.monthBookings]: String(monthBookings),
+          [F.yearBookings]: String(yearBookings),
+          [F.bookingsTotal]: String(bookingsTotal),
+          [F.bookingsPending]: String(bookingsPending),
+          [F.todayRejected]: String(todayRejected),
+          [F.todayAccepted]: String(todayAccepted),
+          [F.todayFlagged]: String(todayFlagged),
+          [F.moderationPending]: String(moderationPending),
+          [F.stadiumsTotal]: String(stadiumsTotal),
+          [F.stadiumsActive]: String(stadiumsActive),
+          [F.aiTotalChecks]: String(aiTotalChecks),
+          [F.aiTodayChecks]: String(aiTodayChecks),
+          [F.commentsTotal]: String(commentsTotal),
+          [F.modTotal]: String(aiTotalChecks),
+          [F.modApproved]: String(modApproved),
+          [F.modEdited]: String(modEdited),
+          [F.modRejected]: String(modRejected),
         };
 
         await client.hSet(STATS_HASH, data);
@@ -884,7 +886,9 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       this.l1Cache.clear();
 
       const elapsed = Date.now() - syncStart;
-      this.logger.log(`🌙 Nightly DB→Redis sync: ${elapsed}ms (${Object.keys(F).length} counters)`);
+      this.logger.log(
+        `🌙 Nightly DB→Redis sync: ${elapsed}ms (${Object.keys(F).length} counters)`,
+      );
     } catch (error: any) {
       this.logger.warn(`⚠️ Nightly sync xatolik: ${error.message}`);
     }
@@ -900,19 +904,18 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       if (!client?.hSet) return;
 
       const todayFields: Record<string, string> = {
-        [F.todayNewUsers]:  '0',
-        [F.todayMessages]:  '0',
-        [F.todayBookings]:  '0',
-        [F.todayFlagged]:   '0',
-        [F.todayRejected]:  '0',
-        [F.todayAccepted]:  '0',
-        [F.aiTodayChecks]:  '0',
+        [F.todayNewUsers]: '0',
+        [F.todayBookings]: '0',
+        [F.todayFlagged]: '0',
+        [F.todayRejected]: '0',
+        [F.todayAccepted]: '0',
+        [F.aiTodayChecks]: '0',
       };
 
       await client.hSet(STATS_HASH, todayFields);
       this.l1Cache.clear();
 
-      this.logger.log('🕛 Midnight reset: today:* counter\'lar 0 ga qaytarildi');
+      this.logger.log("🕛 Midnight reset: today:* counter'lar 0 ga qaytarildi");
     } catch (error: any) {
       this.logger.warn(`⚠️ Midnight reset xatolik: ${error.message}`);
     }
@@ -933,7 +936,7 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       });
       this.l1Cache.clear();
 
-      this.logger.log('📅 Monthly reset: month:* counter\'lar 0 ga qaytarildi');
+      this.logger.log("📅 Monthly reset: month:* counter'lar 0 ga qaytarildi");
     } catch (error: any) {
       this.logger.warn(`⚠️ Monthly reset xatolik: ${error.message}`);
     }
@@ -954,7 +957,7 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
       });
       this.l1Cache.clear();
 
-      this.logger.log('🎆 Yearly reset: year:* counter\'lar 0 ga qaytarildi');
+      this.logger.log("🎆 Yearly reset: year:* counter'lar 0 ga qaytarildi");
     } catch (error: any) {
       this.logger.warn(`⚠️ Yearly reset xatolik: ${error.message}`);
     }
@@ -1001,7 +1004,8 @@ export class StatsService implements OnModuleInit, OnModuleDestroy {
         })),
         totalChecks,
         todayChecks,
-        averageConfidence: Math.round((parseFloat(avgConfidence?.avg || '0') || 0) * 100) / 100,
+        averageConfidence:
+          Math.round((parseFloat(avgConfidence?.avg || '0') || 0) * 100) / 100,
       };
 
       this.l1Cache.set('ai:analytics', {

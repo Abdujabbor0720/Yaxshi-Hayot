@@ -49,7 +49,7 @@ import {
   AcceptBookingDto,
   RejectBookingDto,
 } from './dto/index.js';
-import { Auth, CurrentUser, Roles } from '../common/decorators/index.js';
+import { VerifiedAuth, CurrentUser } from '../common/decorators/index.js';
 import { User, UserRole } from '../users/entities/user.entity.js';
 import { TimeSlotStatus } from './entities/time-slot.entity.js';
 import { BookingStatus } from './entities/booking.entity.js';
@@ -63,10 +63,11 @@ export class BookingsController {
   // ==================== TIME SLOTS ====================
 
   @Post('stadiums/:stadiumId/time-slots')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Stadion uchun vaqt oynalari yaratish (faqat egasi)',
-    description: 'Stadion egasi belgilangan sana uchun vaqt oynalarini yaratadi',
+    description:
+      'Stadion egasi belgilangan sana uchun vaqt oynalarini yaratadi',
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({ status: 201, description: 'Vaqt oynalari yaratildi' })
@@ -84,11 +85,12 @@ export class BookingsController {
 
   @Get('stadiums/:stadiumId/time-slots')
   @ApiOperation({
-    summary: 'Stadion vaqt oynalarini ko\'rish',
-    description: 'Real-time mavjud vaqt oynalari. Sana va holat bo\'yicha filter.',
+    summary: "Stadion vaqt oynalarini ko'rish",
+    description:
+      "Real-time mavjud vaqt oynalari. Sana va holat bo'yicha filter.",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
-  @ApiResponse({ status: 200, description: 'Vaqt oynalari ro\'yxati' })
+  @ApiResponse({ status: 200, description: "Vaqt oynalari ro'yxati" })
   async getTimeSlots(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
     @Query() query: TimeSlotQueryDto,
@@ -97,12 +99,12 @@ export class BookingsController {
   }
 
   @Delete('time-slots/:id')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
-    summary: 'Vaqt oynasini o\'chirish (faqat egasi, band bo\'lmagan)',
+    summary: "Vaqt oynasini o'chirish (faqat egasi, band bo'lmagan)",
   })
   @ApiParam({ name: 'id', description: 'Vaqt oynasi UUID' })
-  @ApiResponse({ status: 200, description: 'Vaqt oynasi o\'chirildi' })
+  @ApiResponse({ status: 200, description: "Vaqt oynasi o'chirildi" })
   async deleteTimeSlot(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
@@ -111,9 +113,9 @@ export class BookingsController {
   }
 
   @Patch('time-slots/:id/status')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
-    summary: 'Vaqt oynasi holatini o\'zgartirish (faqat egasi)',
+    summary: "Vaqt oynasi holatini o'zgartirish (faqat egasi)",
   })
   @ApiParam({ name: 'id', description: 'Vaqt oynasi UUID' })
   @ApiQuery({
@@ -133,16 +135,19 @@ export class BookingsController {
   // ==================== BOOKINGS ====================
 
   @Post('bookings')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Vaqt oynasini bron qilish (Race Condition Protected)',
     description:
-      'Mavjud bo\'sh vaqt oynasini bron qilish. ' +
+      "Mavjud bo'sh vaqt oynasini bron qilish. " +
       'PENDING holatida yaratiladi, stadion egasi tasdiqlashi kerak. ' +
       'Ikki qatlamli himoya: SELECT FOR UPDATE + @VersionColumn.',
   })
   @ApiResponse({ status: 201, description: 'Bron yaratildi (PENDING)' })
-  @ApiResponse({ status: 409, description: 'Vaqt oynasi allaqachon band / Race condition' })
+  @ApiResponse({
+    status: 409,
+    description: 'Vaqt oynasi allaqachon band / Race condition',
+  })
   async createBooking(
     @CurrentUser() user: User,
     @Body() createBookingDto: CreateBookingDto,
@@ -151,7 +156,7 @@ export class BookingsController {
   }
 
   @Patch('bookings/:id/accept')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Bronni tasdiqlash (stadion egasi yoki admin)',
     description:
@@ -160,8 +165,11 @@ export class BookingsController {
   })
   @ApiParam({ name: 'id', description: 'Bron UUID' })
   @ApiResponse({ status: 200, description: 'Bron tasdiqlandi (ACCEPTED)' })
-  @ApiResponse({ status: 400, description: 'Faqat PENDING bronni tasdiqlash mumkin' })
-  @ApiResponse({ status: 403, description: 'Ruxsat yo\'q' })
+  @ApiResponse({
+    status: 400,
+    description: 'Faqat PENDING bronni tasdiqlash mumkin',
+  })
+  @ApiResponse({ status: 403, description: "Ruxsat yo'q" })
   async acceptBooking(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
@@ -169,16 +177,11 @@ export class BookingsController {
   ) {
     const isAdmin =
       user.role === UserRole.ADMIN || user.role === UserRole.SUPERADMIN;
-    return this.bookingsService.acceptBooking(
-      id,
-      user.id,
-      isAdmin,
-      dto.reason,
-    );
+    return this.bookingsService.acceptBooking(id, user.id, isAdmin, dto.reason);
   }
 
   @Patch('bookings/:id/reject')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Bronni rad etish (stadion egasi yoki admin)',
     description:
@@ -187,8 +190,11 @@ export class BookingsController {
   })
   @ApiParam({ name: 'id', description: 'Bron UUID' })
   @ApiResponse({ status: 200, description: 'Bron rad etildi (REJECTED)' })
-  @ApiResponse({ status: 400, description: 'Faqat PENDING bronni rad etish mumkin' })
-  @ApiResponse({ status: 403, description: 'Ruxsat yo\'q' })
+  @ApiResponse({
+    status: 400,
+    description: 'Faqat PENDING bronni rad etish mumkin',
+  })
+  @ApiResponse({ status: 403, description: "Ruxsat yo'q" })
   async rejectBooking(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
@@ -196,16 +202,11 @@ export class BookingsController {
   ) {
     const isAdmin =
       user.role === UserRole.ADMIN || user.role === UserRole.SUPERADMIN;
-    return this.bookingsService.rejectBooking(
-      id,
-      user.id,
-      isAdmin,
-      dto.reason,
-    );
+    return this.bookingsService.rejectBooking(id, user.id, isAdmin, dto.reason);
   }
 
   @Patch('bookings/:id/cancel')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Bronni bekor qilish',
     description:
@@ -214,7 +215,7 @@ export class BookingsController {
   })
   @ApiParam({ name: 'id', description: 'Bron UUID' })
   @ApiResponse({ status: 200, description: 'Bron bekor qilindi' })
-  @ApiResponse({ status: 400, description: 'Bu bronni bekor qilib bo\'lmaydi' })
+  @ApiResponse({ status: 400, description: "Bu bronni bekor qilib bo'lmaydi" })
   async cancelBooking(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
@@ -225,12 +226,12 @@ export class BookingsController {
   }
 
   @Get('bookings/my')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Mening bronlarim',
-    description: 'Joriy foydalanuvchining barcha bronlari ro\'yxati',
+    description: "Joriy foydalanuvchining barcha bronlari ro'yxati",
   })
-  @ApiResponse({ status: 200, description: 'Bronlar ro\'yxati' })
+  @ApiResponse({ status: 200, description: "Bronlar ro'yxati" })
   async getMyBookings(
     @CurrentUser() user: User,
     @Query('page') page?: number,
@@ -244,22 +245,25 @@ export class BookingsController {
   }
 
   @Get('stadiums/:stadiumId/bookings')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
-    summary: 'Stadion bronlarini ko\'rish (faqat egasi)',
+    summary: "Stadion bronlarini ko'rish (faqat egasi)",
     description:
-      'Stadion egasi o\'z stadioni uchun tushgan bronlarni ko\'rish. ' +
-      'Status bo\'yicha filtrlash mumkin.',
+      "Stadion egasi o'z stadioni uchun tushgan bronlarni ko'rish. " +
+      "Status bo'yicha filtrlash mumkin.",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiQuery({
     name: 'status',
     enum: BookingStatus,
     required: false,
-    description: 'Holat bo\'yicha filter (pending, accepted, rejected...)',
+    description: "Holat bo'yicha filter (pending, accepted, rejected...)",
   })
-  @ApiResponse({ status: 200, description: 'Stadion bronlari ro\'yxati' })
-  @ApiResponse({ status: 403, description: 'Faqat stadion egasi ko\'rishi mumkin' })
+  @ApiResponse({ status: 200, description: "Stadion bronlari ro'yxati" })
+  @ApiResponse({
+    status: 403,
+    description: "Faqat stadion egasi ko'rishi mumkin",
+  })
   async getStadiumBookings(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
     @CurrentUser() user: User,

@@ -13,12 +13,7 @@
  * └─────────────────────────────────────────────────────────────────┘
  */
 
-import {
-  Injectable,
-  Inject,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Inject, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -106,7 +101,9 @@ export class SettingsService {
    */
   async getLanguage(userId: string): Promise<AppLanguage> {
     try {
-      const cached = await this.cacheManager.get<UserSettings>(`settings:${userId}`);
+      const cached = await this.cacheManager.get<UserSettings>(
+        `settings:${userId}`,
+      );
       if (cached) return cached.language;
     } catch {}
 
@@ -282,7 +279,9 @@ export class SettingsService {
         expiresAt: LessThan(new Date()),
       });
       if (result.affected && result.affected > 0) {
-        this.logger.log(`🧹 ${result.affected} ta muddati tugagan sessiya tozalandi`);
+        this.logger.log(
+          `🧹 ${result.affected} ta muddati tugagan sessiya tozalandi`,
+        );
       }
     } catch (error: any) {
       this.logger.error(`Sessiya tozalash xatosi: ${error.message}`);

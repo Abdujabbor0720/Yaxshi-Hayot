@@ -7,10 +7,7 @@ import { Stadium } from '../stadiums/entities/stadium.entity.js';
 import { StatsModule } from '../stats/stats.module.js';
 
 @Module({
-  imports: [
-    TypeOrmModule.forFeature([Comment, Stadium]),
-    StatsModule,
-  ],
+  imports: [TypeOrmModule.forFeature([Comment, Stadium]), StatsModule],
   controllers: [CommentsController],
   providers: [CommentsService],
   exports: [CommentsService],

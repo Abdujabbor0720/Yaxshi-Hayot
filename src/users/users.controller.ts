@@ -1,14 +1,14 @@
+import { Controller, Get, Patch, Body, Param } from '@nestjs/common';
 import {
-  Controller,
-  Get,
-  Patch,
-  Body,
-  Param,
-  Query,
-} from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery, ApiParam, ApiBody, ApiBearerAuth } from '@nestjs/swagger';
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiParam,
+  ApiBody,
+  ApiBearerAuth,
+} from '@nestjs/swagger';
 import { UsersService } from './users.service.js';
-import { Auth, CurrentUser } from '../common/decorators/index.js';
+import { Auth, VerifiedAuth, CurrentUser } from '../common/decorators/index.js';
 import { UpdateProfileDto, UpdateUsernameDto } from './dto/index.js';
 import { User } from './entities/user.entity.js';
 
@@ -22,7 +22,8 @@ export class UsersController {
   @Auth()
   @ApiOperation({
     summary: 'Joriy foydalanuvchi profilini olish',
-    description: 'Autentifikatsiya qilingan foydalanuvchining to\'liq profil ma\'lumotlarini qaytaradi',
+    description:
+      "Autentifikatsiya qilingan foydalanuvchining to'liq profil ma'lumotlarini qaytaradi",
   })
   @ApiResponse({
     status: 200,
@@ -36,7 +37,6 @@ export class UsersController {
         email: 'ali@example.com',
         phone: '+998901234567',
         role: 'user',
-        isEmailVerified: true,
         createdAt: '2026-01-01T00:00:00.000Z',
         stadiums: [],
       },
@@ -47,10 +47,10 @@ export class UsersController {
   }
 
   @Patch('me')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
     summary: 'Profilni yangilash',
-    description: 'Ism, familiya yoki telefon raqamini o\'zgartirish',
+    description: "Ism, familiya yoki telefon raqamini o'zgartirish",
   })
   @ApiBody({ type: UpdateProfileDto })
   @ApiResponse({
@@ -65,16 +65,22 @@ export class UsersController {
   }
 
   @Patch('me/username')
-  @Auth()
+  @VerifiedAuth()
   @ApiOperation({
-    summary: 'Username o\'zgartirish (Telegram uslubi)',
-    description: 'Username 5-32 belgi, kichik harf, raqam va pastki chiziq. Ketma-ket pastki chiziq bo\'lmasligi kerak.',
+    summary: "Username o'zgartirish (Telegram uslubi)",
+    description:
+      "Username 5-32 belgi, kichik harf, raqam va pastki chiziq. Ketma-ket pastki chiziq bo'lmasligi kerak.",
   })
   @ApiBody({ type: UpdateUsernameDto })
   @ApiResponse({
     status: 200,
     description: 'Username muvaffaqiyatli yangilandi',
-    schema: { example: { username: 'ali_valiyev', message: 'Username updated successfully' } },
+    schema: {
+      example: {
+        username: 'ali_valiyev',
+        message: 'Username updated successfully',
+      },
+    },
   })
   @ApiResponse({ status: 409, description: 'Username allaqachon band' })
   async updateUsername(
@@ -87,9 +93,13 @@ export class UsersController {
   @Get('check-username/:username')
   @ApiOperation({
     summary: 'Username mavjudligini tekshirish',
-    description: 'Username band yoki yo\'qligini tekshirish',
+    description: "Username band yoki yo'qligini tekshirish",
   })
-  @ApiParam({ name: 'username', example: 'ali_valiyev', description: 'Tekshiriladigan username' })
+  @ApiParam({
+    name: 'username',
+    example: 'ali_valiyev',
+    description: 'Tekshiriladigan username',
+  })
   @ApiResponse({
     status: 200,
     description: 'Tekshiruv natijasi',
@@ -101,10 +111,15 @@ export class UsersController {
 
   @Get('profile/:username')
   @ApiOperation({
-    summary: 'Ommaviy profilni ko\'rish',
-    description: 'Username bo\'yicha foydalanuvchining ommaviy profilini ko\'rish',
+    summary: "Ommaviy profilni ko'rish",
+    description:
+      "Username bo'yicha foydalanuvchining ommaviy profilini ko'rish",
   })
-  @ApiParam({ name: 'username', example: 'ali_valiyev', description: 'Foydalanuvchi username' })
+  @ApiParam({
+    name: 'username',
+    example: 'ali_valiyev',
+    description: 'Foydalanuvchi username',
+  })
   @ApiResponse({
     status: 200,
     description: 'Ommaviy profil',

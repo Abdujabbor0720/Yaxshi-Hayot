@@ -34,8 +34,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import type { Job } from 'bullmq';
 import { GeminiModerationService } from './gemini-moderation.service.js';
-import { ModerationLog, ViolationCategory, ModerationStatus } from '../entities/moderation-log.entity.js';
-import { ConnectionManager } from '../../chat/services/connection-manager.service.js';
+import {
+  ModerationLog,
+  ViolationCategory,
+  ModerationStatus,
+} from '../entities/moderation-log.entity.js';
 import { User, UserRole } from '../../users/entities/user.entity.js';
 import { StatsService } from '../../stats/stats.service.js';
 
@@ -87,7 +90,6 @@ export class ModerationProcessor extends WorkerHost {
     private readonly moderationLogRepository: Repository<ModerationLog>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
-    private readonly connectionManager: ConnectionManager,
     private readonly statsService: StatsService,
   ) {
     super();
@@ -102,7 +104,7 @@ export class ModerationProcessor extends WorkerHost {
 
     this.logger.debug(
       `🔍 Tier1: msg=${messageId.slice(0, 8)}... ` +
-      `text="${text.slice(0, 50)}${text.length > 50 ? '...' : ''}"`,
+        `text="${text.slice(0, 50)}${text.length > 50 ? '...' : ''}"`,
     );
 
     try {
@@ -118,8 +120,8 @@ export class ModerationProcessor extends WorkerHost {
       // ⚠️ FLAGGED — ModerationLog yaratish
       this.logger.warn(
         `🚩 FLAG: msg=${messageId.slice(0, 8)}... ` +
-        `category=${result.category} confidence=${result.confidence} ` +
-        `reason="${result.reason.slice(0, 80)}"`,
+          `category=${result.category} confidence=${result.confidence} ` +
+          `reason="${result.reason.slice(0, 80)}"`,
       );
 
       const moderationLog = this.moderationLogRepository.create({
@@ -137,7 +139,9 @@ export class ModerationProcessor extends WorkerHost {
       const savedLog = await this.moderationLogRepository.save(moderationLog);
 
       if (!savedLog?.id) {
-        this.logger.error(`❌ ModerationLog saqlanmadi: msg=${messageId.slice(0, 8)}...`);
+        this.logger.error(
+          `❌ ModerationLog saqlanmadi: msg=${messageId.slice(0, 8)}...`,
+        );
         return;
       }
 
@@ -161,31 +165,10 @@ export class ModerationProcessor extends WorkerHost {
       select: ['id'],
     });
 
-    const notificationData = {
-      type: 'moderation_alert',
-      moderationId: log.id,
-      messageId: log.messageId,
-      roomId: log.roomId,
-      senderId: log.senderId,
-      originalText: log.originalText,
-      category: log.category,
-      confidenceScore: log.confidenceScore,
-      aiReason: log.aiReason,
-      aiSuggestedWarning: log.aiSuggestedWarning,
-      createdAt: log.createdAt?.toISOString() ?? new Date().toISOString(),
-    };
-
-    let notified = 0;
-    for (const admin of admins) {
-      if (this.connectionManager.isOnline(admin.id)) {
-        this.connectionManager.sendToUser(admin.id, 'moderation_alert', notificationData);
-        notified++;
-      }
-    }
-
+    // WebSocket transport olib tashlangan — kelajakda push notification qo'shilishi mumkin
     this.logger.log(
-      `📢 Admin xabarnoma: ${notified}/${admins.length} | ` +
-      `moderationId=${log.id.slice(0, 8)}...`,
+      `📢 Admin xabarnoma: ${admins.length} admin | ` +
+        `moderationId=${log.id.slice(0, 8)}...`,
     );
   }
 
@@ -223,7 +206,6 @@ export class DeepAuditProcessor extends WorkerHost {
     private readonly geminiService: GeminiModerationService,
     @InjectRepository(ModerationLog)
     private readonly moderationLogRepository: Repository<ModerationLog>,
-    private readonly connectionManager: ConnectionManager,
   ) {
     super();
   }
@@ -237,24 +219,21 @@ export class DeepAuditProcessor extends WorkerHost {
 
     this.logger.log(
       `🔬 Tier2 Deep Audit: moderation=${moderationId.slice(0, 8)}... ` +
-      `requestedBy=${requestedBy.slice(0, 8)}...`,
+        `requestedBy=${requestedBy.slice(0, 8)}...`,
     );
 
     try {
       const auditResult = await this.geminiService.deepAudit(text, context);
 
-      // Admin'ga natijani WebSocket orqali yuborish
-      if (this.connectionManager.isOnline(requestedBy)) {
-        this.connectionManager.sendToUser(requestedBy, 'deep_audit_result', {
-          type: 'deep_audit_result',
-          moderationId,
-          audit: auditResult,
-        });
-      }
+      // WebSocket transport olib tashlangan — natija faqat logga yoziladi
+      this.logger.log(
+        `🔬 Tier2 natija: moderation=${moderationId.slice(0, 8)}... ` +
+          `requestedBy=${requestedBy.slice(0, 8)}... severity=${auditResult.severityLevel}`,
+      );
 
       this.logger.log(
         `✅ Tier2 tugadi: moderation=${moderationId.slice(0, 8)}... ` +
-        `severity=${auditResult.severityLevel} model=${auditResult.modelUsed}`,
+          `severity=${auditResult.severityLevel} model=${auditResult.modelUsed}`,
       );
     } catch (error: any) {
       this.logger.error(

@@ -1,26 +1,26 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+﻿import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import * as bcrypt from 'bcrypt';
 import { User, UserRole } from '../users/entities/user.entity.js';
 
 /**
  * ============================================================================
- * SUPERADMIN SEED — .env dan qat'iy belgilangan 2 ta superadmin
+ * SUPERADMIN SEED  Telegram ID orqali 2 ta superadmin
  * ============================================================================
  *
  * Superadminlar FAQAT .env orqali belgilanadi:
- *   ADMIN_EMAIL1 / ADMIN_PASSWORD1
- *   ADMIN_EMAIL2 / ADMIN_PASSWORD2
+ *   ADMIN_TELEGRAM_ID1  Birinchi superadmin Telegram ID
+ *   ADMIN_TELEGRAM_ID2  Ikkinchi superadmin Telegram ID
  *
  * Superadmin boshqa hech kim tomonidan yaratib bo'LMAYDI.
  * Ular tizimning eng yuqori darajadagi foydalanuvchilari.
+ *
+ * Telegram ID ni @userinfobot orqali olish mumkin.
  */
 @Injectable()
 export class SeedService implements OnModuleInit {
   private readonly logger = new Logger(SeedService.name);
-  private readonly SALT_ROUNDS = 12;
 
   constructor(
     @InjectRepository(User)
@@ -28,70 +28,63 @@ export class SeedService implements OnModuleInit {
     private readonly configService: ConfigService,
   ) {}
 
-  /** Ilova ishga tushganda superadminlarni yaratish */
   async onModuleInit() {
     await this.seedSuperadmins();
   }
 
-  /** .env dan superadmin hisoblarni yaratish (agar mavjud bo'lmasa) */
   private async seedSuperadmins() {
     const superadmins = [
       {
-        email: this.configService.get<string>('ADMIN_EMAIL1'),
-        password: this.configService.get<string>('ADMIN_PASSWORD1'),
+        telegramId: this.configService.get<string>('ADMIN_TELEGRAM_ID1'),
+        label: 'Superadmin 1',
       },
       {
-        email: this.configService.get<string>('ADMIN_EMAIL2'),
-        password: this.configService.get<string>('ADMIN_PASSWORD2'),
+        telegramId: this.configService.get<string>('ADMIN_TELEGRAM_ID2'),
+        label: 'Superadmin 2',
       },
     ];
 
     for (const admin of superadmins) {
-      if (!admin.email || !admin.password) {
+      if (!admin.telegramId || admin.telegramId === 'YOUR_TELEGRAM_ID') {
         this.logger.warn(
-          '⚠️ ADMIN_EMAIL yoki ADMIN_PASSWORD .env da topilmadi. ' +
-          'Superadmin yaratilmadi.',
+          `ADMIN_TELEGRAM_ID .env da to'g'ri sozlanmagan. ${admin.label} yaratilmadi.`,
         );
         continue;
       }
 
       const exists = await this.userRepository.findOne({
-        where: { email: admin.email },
+        where: { telegramId: admin.telegramId },
       });
 
       if (!exists) {
-        const hashedPassword = await bcrypt.hash(
-          admin.password,
-          this.SALT_ROUNDS,
-        );
-
-        // Email'dan ism va username yaratish (@ gacha qism)
-        const emailPrefix = admin.email.split('@')[0] || 'Superadmin';
-        const username = `sa_${emailPrefix}`.slice(0, 32);
-
         const user = this.userRepository.create({
-          firstName: emailPrefix,
-          lastName: 'Superadmin',
-          email: admin.email,
-          username,
-          password: hashedPassword,
+          telegramId: admin.telegramId,
+          firstName: admin.label,
+          lastName: 'Admin',
+          username: null,
+          email: null,
+          phone: undefined,
           role: UserRole.SUPERADMIN,
-          isEmailVerified: true,
           isActive: true,
         });
 
         await this.userRepository.save(user);
-        this.logger.log(`✅ Superadmin yaratildi: ${admin.email}`);
+        this.logger.log(
+          `Superadmin yaratildi: ${admin.label} (tgId=${admin.telegramId})`,
+        );
       } else {
-        // Mavjud bo'lsa — har doim SUPERADMIN rolini ta'minlash
+        // Mavjud  rolni superadmin qilish (agar boshqa rol bo'lsa)
         if (exists.role !== UserRole.SUPERADMIN) {
           exists.role = UserRole.SUPERADMIN;
-          exists.isEmailVerified = true;
           exists.isActive = true;
           await this.userRepository.save(exists);
-          this.logger.log(`✅ Superadmin roli yangilandi: ${admin.email}`);
+          this.logger.log(
+            `Superadmin yangilandi: ${exists.firstName} (tgId=${admin.telegramId})`,
+          );
         } else {
-          this.logger.log(`ℹ️ Superadmin allaqachon mavjud: ${admin.email}`);
+          this.logger.log(
+            `Superadmin mavjud: ${exists.firstName} (tgId=${admin.telegramId})`,
+          );
         }
       }
     }

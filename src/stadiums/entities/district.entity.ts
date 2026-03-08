@@ -37,7 +37,9 @@ export class District {
   @Column({ type: 'varchar', length: 100 })
   slug: string;
 
-  @ManyToOne(() => Region, (region) => region.districts, { onDelete: 'CASCADE' })
+  @ManyToOne(() => Region, (region) => region.districts, {
+    onDelete: 'CASCADE',
+  })
   @JoinColumn({ name: 'regionId' })
   region: Region;
 

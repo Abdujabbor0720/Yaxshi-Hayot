@@ -35,7 +35,8 @@ export class SettingsController {
   @Auth()
   @ApiOperation({
     summary: 'Joriy sozlamalarni olish',
-    description: 'Foydalanuvchining til, tema va bildirishnoma sozlamalari. Mavjud bo\'lmasa default yaratiladi.',
+    description:
+      "Foydalanuvchining til, tema va bildirishnoma sozlamalari. Mavjud bo'lmasa default yaratiladi.",
   })
   @ApiResponse({
     status: 200,
@@ -65,7 +66,8 @@ export class SettingsController {
   @Auth()
   @ApiOperation({
     summary: 'Sozlamalarni yangilash',
-    description: 'Til, tema va/yoki bildirishnoma sozlamalarini qisman yangilash.',
+    description:
+      'Til, tema va/yoki bildirishnoma sozlamalarini qisman yangilash.',
   })
   @ApiBody({ type: UpdateSettingsDto })
   @ApiResponse({ status: 200, description: 'Sozlamalar yangilandi' })
@@ -83,8 +85,9 @@ export class SettingsController {
   @Get('sessions')
   @Auth()
   @ApiOperation({
-    summary: 'Faol sessiyalar ro\'yxati',
-    description: 'Foydalanuvchining barcha faol qurilmalari/sessiyalari. Telegram/WhatsApp uslubida.',
+    summary: "Faol sessiyalar ro'yxati",
+    description:
+      'Foydalanuvchining barcha faol qurilmalari/sessiyalari. Telegram/WhatsApp uslubida.',
   })
   @ApiResponse({
     status: 200,
@@ -110,7 +113,8 @@ export class SettingsController {
   @Auth()
   @ApiOperation({
     summary: 'Sessiyani tugatish (qurilmadan chiqish)',
-    description: 'Muayyan qurilmani logout qilish. JWT darhol blacklist ga tushadi.',
+    description:
+      'Muayyan qurilmani logout qilish. JWT darhol blacklist ga tushadi.',
   })
   @ApiParam({ name: 'sessionId', description: 'Sessiya UUID' })
   @ApiResponse({ status: 200, description: 'Sessiya tugatildi' })
@@ -127,17 +131,17 @@ export class SettingsController {
   @Auth()
   @ApiOperation({
     summary: 'Barcha sessiyalarni tugatish (barcha qurilmalardan chiqish)',
-    description: 'Joriy sessiyadan tashqari barcha qurilmalarni logout qilish. Barcha JWT lar blacklist ga tushadi.',
+    description:
+      'Joriy sessiyadan tashqari barcha qurilmalarni logout qilish. Barcha JWT lar blacklist ga tushadi.',
   })
   @ApiResponse({
     status: 200,
     description: 'Barcha sessiyalar tugatildi',
-    schema: { example: { terminated: 3, message: 'Barcha sessiyalar tugatildi' } },
+    schema: {
+      example: { terminated: 3, message: 'Barcha sessiyalar tugatildi' },
+    },
   })
-  async terminateAllSessions(
-    @CurrentUser() user: User,
-    @Req() req: any,
-  ) {
+  async terminateAllSessions(@CurrentUser() user: User, @Req() req: any) {
     // Joriy tokenni extract qilish
     const authHeader = req.headers?.authorization;
     const currentToken = authHeader?.replace('Bearer ', '');

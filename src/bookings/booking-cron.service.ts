@@ -29,6 +29,9 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, LessThan } from 'typeorm';
 import { Booking, BookingStatus } from './entities/booking.entity.js';
+import { TimeSlotStatus } from './entities/time-slot.entity.js';
+import { AvailabilityCacheService } from './availability-cache.service.js';
+import { MultiLevelCacheService } from '../common/cache/multi-level-cache.service.js';
 
 @Injectable()
 export class BookingCronService {
@@ -38,6 +41,8 @@ export class BookingCronService {
     @InjectRepository(Booking)
     private readonly bookingRepository: Repository<Booking>,
     private readonly dataSource: DataSource,
+    private readonly availabilityCache: AvailabilityCacheService,
+    private readonly multiLevelCache: MultiLevelCacheService,
   ) {}
 
   // ================================================================
@@ -70,7 +75,14 @@ export class BookingCronService {
           status: BookingStatus.PENDING,
           expiresAt: LessThan(now),
         },
-        select: ['id', 'timeSlotId', 'stadiumId', 'userId'],
+        relations: ['timeSlot'],
+        select: {
+          id: true,
+          timeSlotId: true,
+          stadiumId: true,
+          userId: true,
+          timeSlot: { id: true, date: true, startTime: true, stadiumId: true },
+        },
       });
 
       if (expiredBookings.length === 0) {
@@ -78,8 +90,8 @@ export class BookingCronService {
         return;
       }
 
-      const bookingIds = expiredBookings.map(b => b.id);
-      const timeSlotIds = expiredBookings.map(b => b.timeSlotId);
+      const bookingIds = expiredBookings.map((b) => b.id);
+      const timeSlotIds = expiredBookings.map((b) => b.timeSlotId);
 
       // Batch UPDATE: PENDING → EXPIRED
       await queryRunner.manager
@@ -103,14 +115,33 @@ export class BookingCronService {
 
       await queryRunner.commitTransaction();
 
+      // Availability keshni tozalash — slotlar AVAILABLE ga qaytdi
+      const invalidatedStadiums = new Set<string>();
+      for (const booking of expiredBookings) {
+        if (booking.timeSlot) {
+          this.availabilityCache
+            .updateSlotInCache(
+              booking.timeSlot.stadiumId,
+              booking.timeSlot.date,
+              booking.timeSlot.startTime,
+              TimeSlotStatus.AVAILABLE,
+            )
+            .catch(() => {});
+          invalidatedStadiums.add(booking.timeSlot.stadiumId);
+        }
+      }
+      for (const sid of invalidatedStadiums) {
+        this.multiLevelCache
+          .invalidateByPrefix(`bookings:timeslots:${sid}:`)
+          .catch(() => {});
+      }
+
       this.logger.log(
         `⏰ ${expiredBookings.length} ta muddati o'tgan bron EXPIRED qilindi`,
       );
     } catch (error: any) {
       await queryRunner.rollbackTransaction();
-      this.logger.error(
-        `❌ PENDING → EXPIRED xatolik: ${error.message}`,
-      );
+      this.logger.error(`❌ PENDING → EXPIRED xatolik: ${error.message}`);
     } finally {
       await queryRunner.release();
     }
@@ -145,9 +176,15 @@ export class BookingCronService {
        * Raw SQL: date va time ustunlarini birlashtirib timestamptz ga aylantirish
        * PostgreSQL'da samarali ishlaydi.
        */
-      const finishedBookings: Array<{ booking_id: string; timeSlotId: string }> =
-        await queryRunner.query(`
-          SELECT b.id AS booking_id, b."timeSlotId"
+      const finishedBookings: Array<{
+        booking_id: string;
+        timeSlotId: string;
+        stadiumId: string;
+        slot_date: string;
+        slot_start: string;
+      }> = await queryRunner.query(`
+          SELECT b.id AS booking_id, b."timeSlotId", b."stadiumId",
+                 ts.date AS slot_date, ts."startTime" AS slot_start
           FROM bookings b
           INNER JOIN time_slots ts ON ts.id = b."timeSlotId"
           WHERE b.status = 'accepted'
@@ -159,8 +196,8 @@ export class BookingCronService {
         return;
       }
 
-      const bookingIds = finishedBookings.map(b => b.booking_id);
-      const timeSlotIds = finishedBookings.map(b => b.timeSlotId);
+      const bookingIds = finishedBookings.map((b) => b.booking_id);
+      const timeSlotIds = finishedBookings.map((b) => b.timeSlotId);
 
       // Batch UPDATE: ACCEPTED → COMPLETED
       await queryRunner.manager
@@ -183,14 +220,33 @@ export class BookingCronService {
 
       await queryRunner.commitTransaction();
 
+      // Availability keshni tozalash — slotlar AVAILABLE ga qaytdi
+      const invalidatedStadiums2 = new Set<string>();
+      for (const fb of finishedBookings) {
+        if (fb.stadiumId && fb.slot_date && fb.slot_start) {
+          this.availabilityCache
+            .updateSlotInCache(
+              fb.stadiumId,
+              fb.slot_date,
+              fb.slot_start,
+              TimeSlotStatus.AVAILABLE,
+            )
+            .catch(() => {});
+          invalidatedStadiums2.add(fb.stadiumId);
+        }
+      }
+      for (const sid of invalidatedStadiums2) {
+        this.multiLevelCache
+          .invalidateByPrefix(`bookings:timeslots:${sid}:`)
+          .catch(() => {});
+      }
+
       this.logger.log(
         `✅ ${finishedBookings.length} ta yakunlangan bron COMPLETED qilindi`,
       );
     } catch (error: any) {
       await queryRunner.rollbackTransaction();
-      this.logger.error(
-        `❌ ACCEPTED → COMPLETED xatolik: ${error.message}`,
-      );
+      this.logger.error(`❌ ACCEPTED → COMPLETED xatolik: ${error.message}`);
     } finally {
       await queryRunner.release();
     }

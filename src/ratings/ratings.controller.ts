@@ -29,13 +29,14 @@ export class RatingsController {
   @Auth()
   @ApiOperation({
     summary: 'Stadion baholash (1-5 yulduz)',
-    description: 'Stadionni 1 dan 5 gacha baholash. Qayta baholash mavjud bahoni yangilaydi.',
+    description:
+      'Stadionni 1 dan 5 gacha baholash. Qayta baholash mavjud bahoni yangilaydi.',
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
-  @ApiResponse({ status: 201, description: 'Baho qo\'yildi' })
+  @ApiResponse({ status: 201, description: "Baho qo'yildi" })
   @ApiResponse({
     status: 403,
-    description: 'O\'z stadionini baholay olmaysiz',
+    description: "O'z stadionini baholay olmaysiz",
   })
   async rate(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
@@ -48,10 +49,10 @@ export class RatingsController {
   @Get()
   @ApiOperation({
     summary: 'Stadion reytingi va taqsimoti',
-    description: 'O\'rtacha reyting, umumiy baholar soni va 1-5 taqsimoti',
+    description: "O'rtacha reyting, umumiy baholar soni va 1-5 taqsimoti",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
-  @ApiResponse({ status: 200, description: 'Reyting ma\'lumotlari' })
+  @ApiResponse({ status: 200, description: "Reyting ma'lumotlari" })
   async getStadiumRatings(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
   ) {
@@ -62,7 +63,7 @@ export class RatingsController {
   @Auth()
   @ApiOperation({
     summary: 'Mening bahom (bu stadion uchun)',
-    description: 'Joriy foydalanuvchining bu stadionga qo\'ygan bahosi',
+    description: "Joriy foydalanuvchining bu stadionga qo'ygan bahosi",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({ status: 200, description: 'Foydalanuvchi bahosi' })
@@ -76,11 +77,11 @@ export class RatingsController {
   @Delete()
   @Auth()
   @ApiOperation({
-    summary: 'Bahoni o\'chirish',
-    description: 'Bu stadion uchun qo\'yilgan bahoni o\'chirish',
+    summary: "Bahoni o'chirish",
+    description: "Bu stadion uchun qo'yilgan bahoni o'chirish",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
-  @ApiResponse({ status: 200, description: 'Baho o\'chirildi' })
+  @ApiResponse({ status: 200, description: "Baho o'chirildi" })
   async removeRating(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
     @CurrentUser() user: User,

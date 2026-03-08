@@ -2,8 +2,8 @@
 export interface JwtPayload {
   /** Foydalanuvchi UUID */
   sub: string;
-  /** Foydalanuvchi emaili */
-  email: string;
+  /** Telegram foydalanuvchi ID */
+  telegramId: string;
   /** Foydalanuvchi roli */
   role: string;
   /** Token turi: access yoki refresh */

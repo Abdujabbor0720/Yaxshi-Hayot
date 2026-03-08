@@ -37,7 +37,6 @@ import {
   Index,
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity.js';
-import { Message } from '../../chat/entities/message.entity.js';
 
 /** Moderatsiya holati */
 export enum ModerationStatus {
@@ -199,10 +198,6 @@ export class ModerationLog {
   @ManyToOne(() => User, { onDelete: 'CASCADE' })
   @JoinColumn({ name: 'senderId' })
   sender: User;
-
-  @ManyToOne(() => Message, { onDelete: 'CASCADE' })
-  @JoinColumn({ name: 'messageId' })
-  message: Message;
 
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'reviewedBy' })

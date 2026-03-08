@@ -51,12 +51,12 @@ export class HttpCacheInterceptor implements NestInterceptor {
     }
 
     return next.handle().pipe(
-      tap(async (response) => {
-        try {
-          await this.cacheManager.set(cacheKey, response, this.ttlSeconds * 1000);
-        } catch {
-          // Kesh saqlash xatosi — e'tiborsiz qoldirish
-        }
+      tap((response) => {
+        void this.cacheManager
+          .set(cacheKey, response, this.ttlSeconds * 1000)
+          .catch(() => {
+            // Kesh saqlash xatosi — e'tiborsiz qoldirish
+          });
       }),
     );
   }

@@ -60,7 +60,8 @@ export class StadiumSearchDto extends PaginationDto {
 
   @ApiPropertyOptional({
     example: 41.311081,
-    description: 'Markaziy nuqta kengligi (latitude). radiusKm bilan birga ishlatiladi.',
+    description:
+      'Markaziy nuqta kengligi (latitude). radiusKm bilan birga ishlatiladi.',
   })
   @Type(() => Number)
   @IsLatitude()
@@ -69,7 +70,8 @@ export class StadiumSearchDto extends PaginationDto {
 
   @ApiPropertyOptional({
     example: 69.240562,
-    description: 'Markaziy nuqta uzunligi (longitude). radiusKm bilan birga ishlatiladi.',
+    description:
+      'Markaziy nuqta uzunligi (longitude). radiusKm bilan birga ishlatiladi.',
   })
   @Type(() => Number)
   @IsLongitude()
@@ -119,7 +121,7 @@ export class StadiumSearchDto extends PaginationDto {
 
   @ApiPropertyOptional({
     example: 10,
-    description: 'Minimal o\'yinchilar sig\'imi',
+    description: "Minimal o'yinchilar sig'imi",
   })
   @Type(() => Number)
   @IsInt()
@@ -130,7 +132,7 @@ export class StadiumSearchDto extends PaginationDto {
   @ApiPropertyOptional({
     example: GrassType.ARTIFICIAL,
     enum: GrassType,
-    description: 'O\'t turi filtri',
+    description: "O't turi filtri",
   })
   @IsEnum(GrassType)
   @IsOptional()
@@ -142,7 +144,7 @@ export class StadiumSearchDto extends PaginationDto {
 
   @ApiPropertyOptional({
     example: 1,
-    description: 'Viloyat ID bo\'yicha filtrlash',
+    description: "Viloyat ID bo'yicha filtrlash",
   })
   @Type(() => Number)
   @IsInt()
@@ -152,7 +154,7 @@ export class StadiumSearchDto extends PaginationDto {
 
   @ApiPropertyOptional({
     example: 5,
-    description: 'Tuman ID bo\'yicha filtrlash',
+    description: "Tuman ID bo'yicha filtrlash",
   })
   @Type(() => Number)
   @IsInt()
@@ -228,7 +230,7 @@ export class StadiumSearchDto extends PaginationDto {
 
   @ApiPropertyOptional({
     example: 'Champions',
-    description: 'Nomi yoki tavsifi bo\'yicha qidiruv',
+    description: "Nomi yoki tavsifi bo'yicha qidiruv",
   })
   @IsString()
   @IsOptional()
@@ -241,7 +243,8 @@ export class StadiumSearchDto extends PaginationDto {
   @ApiPropertyOptional({
     enum: StadiumSortBy,
     default: StadiumSortBy.NEWEST,
-    description: 'Saralash: distance (faqat geo), price_asc, price_desc, rating_desc, newest',
+    description:
+      'Saralash: distance (faqat geo), price_asc, price_desc, rating_desc, newest',
   })
   @IsEnum(StadiumSortBy)
   @IsOptional()

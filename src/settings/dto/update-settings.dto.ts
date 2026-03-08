@@ -14,17 +14,26 @@ export class UpdateNotificationsDto {
   @IsOptional()
   emailEnabled?: boolean;
 
-  @ApiPropertyOptional({ example: true, description: 'Bron holati o\'zgarganda' })
+  @ApiPropertyOptional({
+    example: true,
+    description: "Bron holati o'zgarganda",
+  })
   @IsBoolean()
   @IsOptional()
   bookingUpdates?: boolean;
 
-  @ApiPropertyOptional({ example: true, description: 'Stadion faoliyati (izoh/baho) — egasi uchun' })
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Stadion faoliyati (izoh/baho) — egasi uchun',
+  })
   @IsBoolean()
   @IsOptional()
   stadiumActivity?: boolean;
 
-  @ApiPropertyOptional({ example: false, description: 'Promosyonlar va takliflar' })
+  @ApiPropertyOptional({
+    example: false,
+    description: 'Promosyonlar va takliflar',
+  })
   @IsBoolean()
   @IsOptional()
   promotions?: boolean;

@@ -19,7 +19,6 @@
  * └─────────────────────────────────────────────────────────────────┘
  *
  * Tashqi bog'lanishlar:
- * - ChatModule → ConnectionManager (admin WebSocket xabarnoma)
  * - BullMQ → Redis (2 ta navbat: chat-moderation + deep-audit)
  * - Gemini API → Google Cloud (AI tahlil)
  */
@@ -40,7 +39,6 @@ import { KeywordFilterService } from './services/keyword-filter.service.js';
 import { CircuitBreakerService } from './services/circuit-breaker.service.js';
 import { ModerationLog } from './entities/moderation-log.entity.js';
 import { User } from '../users/entities/user.entity.js';
-import { ChatModule } from '../chat/chat.module.js';
 import { StatsModule } from '../stats/stats.module.js';
 
 @Module({
@@ -72,10 +70,7 @@ import { StatsModule } from '../stats/stats.module.js';
       },
     }),
 
-    // ChatModule — ConnectionManager'dan foydalanish uchun (forwardRef — circular)
-    forwardRef(() => ChatModule),
-
-    // Stats moduli — forwardRef (Stats → Chat → Moderation → Stats circular)
+    // Stats moduli
     forwardRef(() => StatsModule),
   ],
   controllers: [ModerationController],

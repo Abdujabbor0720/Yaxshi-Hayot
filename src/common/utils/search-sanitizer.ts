@@ -22,11 +22,11 @@ export interface SanitizedQuery {
 }
 
 /** Xavfli belgilar — SQL injection uchun */
-const SQL_INJECTION_PATTERN = /['";\\`\-\-\/\*]/g;
+const SQL_INJECTION_PATTERN = /['";\\`\-\-/*]/g;
 
 /** ReDoS xavfli pattern'lar — takrorlanuvchi guruhlash */
-const REDOS_PATTERNS = [
-  /(.+)+$/,     // Kataklik backtracking
+const _REDOS_PATTERNS = [
+  /(.+)+$/, // Kataklik backtracking
   /(\w+)+$/,
   /(a+)+$/,
   /(\s+)+$/,
@@ -159,7 +159,7 @@ export function validateSearchQuery(query: string): {
   error?: string;
 } {
   if (!query || typeof query !== 'string') {
-    return { isValid: false, error: 'Qidiruv so\'rovi bo\'sh bo\'lmasligi kerak' };
+    return { isValid: false, error: "Qidiruv so'rovi bo'sh bo'lmasligi kerak" };
   }
 
   if (query.trim().length < MIN_QUERY_LENGTH) {

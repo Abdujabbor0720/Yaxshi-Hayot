@@ -5,7 +5,6 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
-  OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, SelectQueryBuilder, DataSource } from 'typeorm';
@@ -33,6 +32,7 @@ import {
 import { CircuitBreaker } from '../common/utils/circuit-breaker.js';
 import { StatsService } from '../stats/stats.service.js';
 import { GeocodingService } from './geocoding.service.js';
+import { StadiumRankingService } from './stadium-ranking.service.js';
 import { TimeSlotStatus } from '../bookings/entities/time-slot.entity.js';
 
 /**
@@ -97,6 +97,7 @@ export class StadiumsService {
     private readonly dataSource: DataSource,
     private readonly statsService: StatsService,
     private readonly geocodingService: GeocodingService,
+    private readonly rankingService: StadiumRankingService,
   ) {
     this.dbCircuitBreaker = new CircuitBreaker({
       name: 'StadiumSearch-FTS',
@@ -106,7 +107,10 @@ export class StadiumsService {
     });
   }
 
-  async create(userId: string, createStadiumDto: CreateStadiumDto): Promise<Stadium> {
+  async create(
+    userId: string,
+    createStadiumDto: CreateStadiumDto,
+  ): Promise<Stadium> {
     const stadium = this.stadiumRepository.create({
       ...createStadiumDto,
       ownerId: userId,
@@ -119,7 +123,11 @@ export class StadiumsService {
 
     // PostGIS location ustunini yangilash (lat/lng mavjud bo'lsa)
     if (saved.latitude && saved.longitude) {
-      await this.updatePostGISLocation(saved.id, saved.latitude, saved.longitude);
+      await this.updatePostGISLocation(
+        saved.id,
+        saved.latitude,
+        saved.longitude,
+      );
 
       // Redis GEOADD — geo-spatial kesh uchun
       await this.geoAddStadium(saved.id, saved.latitude, saved.longitude);
@@ -131,75 +139,75 @@ export class StadiumsService {
     // Redis counter yangilash — yangi stadion
     this.statsService.incrStadiumsTotal().catch(() => {});
 
+    // Redis Sorted Set — reyting va narx ranking
+    this.rankingService
+      .updateRating(saved.id, Number(saved.averageRating) || 0, saved.regionId)
+      .catch(() => {});
+    this.rankingService
+      .updatePrice(saved.id, Number(saved.pricePerHour) || 0)
+      .catch(() => {});
+
     return saved;
   }
 
   async findAll(query: StadiumQueryDto): Promise<PaginatedResult<Stadium>> {
-    // Kesh kalitini yaratish
+    // ════ Multi-Level Cache: L1 (15s) → L2 (60s) → DB ════
     const cacheKey = `stadiums:list:${JSON.stringify(query)}`;
-    try {
-      const cached = await this.cacheManager.get<PaginatedResult<Stadium>>(cacheKey);
-      if (cached) return cached;
-    } catch {}
 
-    const qb: SelectQueryBuilder<Stadium> = this.stadiumRepository
-      .createQueryBuilder('stadium')
-      .leftJoinAndSelect('stadium.owner', 'owner')
-      .where('stadium.isActive = :isActive', { isActive: true });
+    return this.multiLevelCache.getOrSet<PaginatedResult<Stadium>>(
+      cacheKey,
+      async () => {
+        const qb: SelectQueryBuilder<Stadium> = this.stadiumRepository
+          .createQueryBuilder('stadium')
+          .leftJoin('stadium.owner', 'owner')
+          .addSelect([
+            'owner.id',
+            'owner.firstName',
+            'owner.lastName',
+            'owner.username',
+          ])
+          .where('stadium.isActive = :isActive', { isActive: true });
 
-    // Filters
-    if (query.city) {
-      qb.andWhere('LOWER(stadium.city) = LOWER(:city)', { city: query.city });
-    }
+        // Filters
+        if (query.city) {
+          qb.andWhere('LOWER(stadium.city) = LOWER(:city)', {
+            city: query.city,
+          });
+        }
 
-    if (query.district) {
-      qb.andWhere('LOWER(stadium.district) = LOWER(:district)', {
-        district: query.district,
-      });
-    }
+        if (query.district) {
+          qb.andWhere('LOWER(stadium.district) = LOWER(:district)', {
+            district: query.district,
+          });
+        }
 
-    // Sorting
-    switch (query.sortBy) {
-      case 'price_asc':
-        qb.orderBy('stadium.pricePerHour', 'ASC');
-        break;
-      case 'price_desc':
-        qb.orderBy('stadium.pricePerHour', 'DESC');
-        break;
-      case 'rating_desc':
-        qb.orderBy('stadium.averageRating', 'DESC');
-        break;
-      case 'newest':
-      default:
-        qb.orderBy('stadium.createdAt', 'DESC');
-        break;
-    }
+        // Sorting
+        switch (query.sortBy) {
+          case 'price_asc':
+            qb.orderBy('stadium.pricePerHour', 'ASC');
+            break;
+          case 'price_desc':
+            qb.orderBy('stadium.pricePerHour', 'DESC');
+            break;
+          case 'rating_desc':
+            qb.orderBy('stadium.averageRating', 'DESC');
+            break;
+          case 'newest':
+          default:
+            qb.orderBy('stadium.createdAt', 'DESC');
+            break;
+        }
 
-    // Select only necessary owner fields
-    qb.addSelect([
-      'owner.id',
-      'owner.firstName',
-      'owner.lastName',
-      'owner.username',
-    ]);
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const skip = (page - 1) * limit;
 
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-    const skip = (page - 1) * limit;
+        const [data, total] = await qb.take(limit).skip(skip).getManyAndCount();
 
-    const [data, total] = await qb
-      .take(limit)
-      .skip(skip)
-      .getManyAndCount();
-
-    const result = new PaginatedResult(data, total, page, limit);
-
-    // Natijani 60 soniyaga keshlash
-    try {
-      await this.cacheManager.set(cacheKey, result, 60000);
-    } catch {}
-
-    return result;
+        return new PaginatedResult(data, total, page, limit);
+      },
+      { l1TtlMs: 15_000, l2TtlMs: 60_000 },
+    );
   }
 
   async findOne(id: string): Promise<Stadium> {
@@ -207,8 +215,8 @@ export class StadiumsService {
     const cacheKey = `stadium:detail:${id}`;
 
     const cached = await this.multiLevelCache.get<Stadium>(cacheKey, {
-      l1TtlMs: 15_000,   // L1: 15 soniya
-      l2TtlMs: 120_000,  // L2: 2 daqiqa
+      l1TtlMs: 15_000, // L1: 15 soniya
+      l2TtlMs: 120_000, // L2: 2 daqiqa
     });
     if (cached) return cached;
 
@@ -251,20 +259,28 @@ export class StadiumsService {
     const stadium = await this.findOne(id);
 
     if (stadium.ownerId !== userId) {
-      throw new ForbiddenException('Faqat o\'z stadioningizni yangilashingiz mumkin');
+      throw new ForbiddenException(
+        "Faqat o'z stadioningizni yangilashingiz mumkin",
+      );
     }
 
     Object.assign(stadium, updateStadiumDto);
 
     // Region/District o'zgargan bo'lsa, denormalized nomlarini yangilash
-    if (updateStadiumDto.regionId !== undefined || updateStadiumDto.districtId !== undefined) {
+    if (
+      updateStadiumDto.regionId !== undefined ||
+      updateStadiumDto.districtId !== undefined
+    ) {
       await this.populateRegionDistrictNames(stadium);
     }
 
     const saved = await this.stadiumRepository.save(stadium);
 
     // PostGIS location yangilash (koordinatalar o'zgargan bo'lsa)
-    if (updateStadiumDto.latitude !== undefined || updateStadiumDto.longitude !== undefined) {
+    if (
+      updateStadiumDto.latitude !== undefined ||
+      updateStadiumDto.longitude !== undefined
+    ) {
       const lat = saved.latitude;
       const lng = saved.longitude;
       if (lat && lng) {
@@ -282,6 +298,14 @@ export class StadiumsService {
       l2TtlMs: 120_000,
     });
 
+    // Redis Sorted Set — reyting/narx ranking yangilash
+    this.rankingService
+      .updateRating(saved.id, Number(saved.averageRating) || 0, saved.regionId)
+      .catch(() => {});
+    this.rankingService
+      .updatePrice(saved.id, Number(saved.pricePerHour) || 0)
+      .catch(() => {});
+
     return saved;
   }
 
@@ -289,7 +313,9 @@ export class StadiumsService {
     const stadium = await this.findOne(id);
 
     if (stadium.ownerId !== userId) {
-      throw new ForbiddenException('Faqat o\'z stadioningizni o\'chirishingiz mumkin');
+      throw new ForbiddenException(
+        "Faqat o'z stadioningizni o'chirishingiz mumkin",
+      );
     }
 
     // Soft delete — stadionni nofaol qilish
@@ -300,12 +326,15 @@ export class StadiumsService {
     await this.invalidateStadiumCache();
     await this.multiLevelCache.del(`stadium:detail:${id}`);
 
-    return { message: 'Stadion muvaffaqiyatli o\'chirildi' };
+    // Redis Sorted Set — ranking'lardan olib tashlash
+    this.rankingService.removeFromRankings(id).catch(() => {});
+
+    return { message: "Stadion muvaffaqiyatli o'chirildi" };
   }
 
   async searchStadiums(
     searchQuery: string,
-    page = 1,
+    _page = 1,
     limit = 20,
     cursor?: string,
   ): Promise<KeysetPaginatedResult<Stadium>> {
@@ -334,13 +363,12 @@ export class StadiumsService {
     // ================================================================
     const cacheKey = `search:stadiums:${sanitized.query}:${limit}:${cursor || 'first'}`;
 
-    const cached = await this.multiLevelCache.get<KeysetPaginatedResult<Stadium>>(
-      cacheKey,
-      {
-        l1TtlMs: 5_000,   // L1: 5 soniya (juda tez, lekin stale bo'lishi mumkin)
-        l2TtlMs: 30_000,  // L2: 30 soniya (Redis — uzoqroq)
-      },
-    );
+    const cached = await this.multiLevelCache.get<
+      KeysetPaginatedResult<Stadium>
+    >(cacheKey, {
+      l1TtlMs: 5_000, // L1: 5 soniya (juda tez, lekin stale bo'lishi mumkin)
+      l2TtlMs: 30_000, // L2: 30 soniya (Redis — uzoqroq)
+    });
 
     if (cached) {
       return cached;
@@ -349,7 +377,9 @@ export class StadiumsService {
     // ================================================================
     // 3. QIDIRUV — Circuit Breaker bilan FTS → LIKE fallback
     // ================================================================
-    const result = await this.dbCircuitBreaker.execute<KeysetPaginatedResult<Stadium>>(
+    const result = await this.dbCircuitBreaker.execute<
+      KeysetPaginatedResult<Stadium>
+    >(
       // === ASOSIY: PostgreSQL Full-Text Search (tsvector + GIN) ===
       () => this.ftsSearch(sanitized.query, sanitized.tsQuery, limit, cursor),
       // === FALLBACK: Oddiy LIKE qidiruv (FTS ishlamasa) ===
@@ -410,10 +440,9 @@ export class StadiumsService {
         ])
         // FTS qidiruv — GIN indeks bilan
         .where('stadium.isActive = :isActive', { isActive: true })
-        .andWhere(
-          `stadium."searchVector" @@ to_tsquery('simple', :tsQuery)`,
-          { tsQuery: tsQueryStr },
-        )
+        .andWhere(`stadium."searchVector" @@ to_tsquery('simple', :tsQuery)`, {
+          tsQuery: tsQueryStr,
+        })
         // Relevantlik bahosi
         .addSelect(
           `ts_rank_cd(stadium."searchVector", to_tsquery('simple', :tsQuery))`,
@@ -472,7 +501,9 @@ export class StadiumsService {
     limit: number,
     cursor?: string,
   ): Promise<KeysetPaginatedResult<Stadium>> {
-    this.logger.warn('⚡ FTS fallback ishga tushdi — LIKE qidiruv ishlatilmoqda');
+    this.logger.warn(
+      '⚡ FTS fallback ishga tushdi — LIKE qidiruv ishlatilmoqda',
+    );
 
     const qb = this.stadiumRepository
       .createQueryBuilder('stadium')
@@ -570,7 +601,8 @@ export class StadiumsService {
         total,
         limit,
         hasNextPage,
-        nextCursor: hasNextPage && lastItem ? this.encodeCursor(lastItem) : null,
+        nextCursor:
+          hasNextPage && lastItem ? this.encodeCursor(lastItem) : null,
         hasRanking,
       },
     };
@@ -628,7 +660,7 @@ export class StadiumsService {
    * ESLATMA: Bu taxminiy son. Aniq son kerak bo'lsa count(*) ishlating,
    * lekin 100K+ CCU'da bu juda qimmat operatsiya.
    */
-  private async getEstimatedCount(query: string): Promise<number> {
+  private async getEstimatedCount(_query: string): Promise<number> {
     try {
       const result = await this.stadiumRepository.query(
         `/* search:estimated_count */
@@ -674,12 +706,18 @@ export class StadiumsService {
     const radiusMeters = (dto.radiusKm ?? 10) * 1000;
 
     // ================================================================
-    // KESH TEKSHIRISH
+    // KESH TEKSHIRISH — Region-based 60s TTL
     // ================================================================
+    // Region bo'yicha qidiruv uchun 60s TTL (region ma'lumotlari kam o'zgaradi)
+    // Geo/mixed qidiruv uchun 30s TTL (tezroq o'zgarishi mumkin)
+    const isRegionSearch = dto.regionId !== undefined && !isGeoSearch;
+    const l1Ttl = isRegionSearch ? 15_000 : 5_000;
+    const l2Ttl = isRegionSearch ? 60_000 : 30_000;
+
     const cacheKey = `stadiums:search:${JSON.stringify(dto)}`;
     const cached = await this.multiLevelCache.get<KeysetPaginatedResult<any>>(
       cacheKey,
-      { l1TtlMs: 5_000, l2TtlMs: 30_000 },
+      { l1TtlMs: l1Ttl, l2TtlMs: l2Ttl },
     );
     if (cached) return cached;
 
@@ -689,7 +727,12 @@ export class StadiumsService {
     const qb = this.stadiumRepository
       .createQueryBuilder('stadium')
       .leftJoin('stadium.owner', 'owner')
-      .addSelect(['owner.id', 'owner.firstName', 'owner.lastName', 'owner.username'])
+      .addSelect([
+        'owner.id',
+        'owner.firstName',
+        'owner.lastName',
+        'owner.username',
+      ])
       .leftJoin('stadium.region', 'region')
       .addSelect(['region.id', 'region.name'])
       .leftJoin('stadium.district_rel', 'district_rel')
@@ -730,20 +773,28 @@ export class StadiumsService {
     // NARX DIAPAZONI
     // ================================================================
     if (dto.minPrice !== undefined) {
-      qb.andWhere('stadium.pricePerHour >= :minPrice', { minPrice: dto.minPrice });
+      qb.andWhere('stadium.pricePerHour >= :minPrice', {
+        minPrice: dto.minPrice,
+      });
     }
     if (dto.maxPrice !== undefined) {
-      qb.andWhere('stadium.pricePerHour <= :maxPrice', { maxPrice: dto.maxPrice });
+      qb.andWhere('stadium.pricePerHour <= :maxPrice', {
+        maxPrice: dto.maxPrice,
+      });
     }
 
     // ================================================================
     // SIG'IM VA XUSUSIYATLAR
     // ================================================================
     if (dto.minCapacity !== undefined) {
-      qb.andWhere('stadium.capacity >= :minCapacity', { minCapacity: dto.minCapacity });
+      qb.andWhere('stadium.capacity >= :minCapacity', {
+        minCapacity: dto.minCapacity,
+      });
     }
     if (dto.grassType) {
-      qb.andWhere('stadium.grassType = :grassType', { grassType: dto.grassType });
+      qb.andWhere('stadium.grassType = :grassType', {
+        grassType: dto.grassType,
+      });
     }
 
     // ================================================================
@@ -753,7 +804,9 @@ export class StadiumsService {
       qb.andWhere('stadium.regionId = :regionId', { regionId: dto.regionId });
     }
     if (dto.districtId !== undefined) {
-      qb.andWhere('stadium.districtId = :districtId', { districtId: dto.districtId });
+      qb.andWhere('stadium.districtId = :districtId', {
+        districtId: dto.districtId,
+      });
     }
 
     // ================================================================
@@ -812,7 +865,9 @@ export class StadiumsService {
     // ================================================================
     // SARALASH
     // ================================================================
-    const sortBy = dto.sortBy ?? (isGeoSearch ? StadiumSortBy.DISTANCE : StadiumSortBy.NEWEST);
+    const sortBy =
+      dto.sortBy ??
+      (isGeoSearch ? StadiumSortBy.DISTANCE : StadiumSortBy.NEWEST);
 
     switch (sortBy) {
       case StadiumSortBy.DISTANCE:
@@ -854,7 +909,8 @@ export class StadiumsService {
     const data = entities.slice(0, limit).map((stadium, idx) => {
       const result: any = { ...stadium };
       if (isGeoSearch && rawResults[idx]) {
-        const distMeters = parseFloat(rawResults[idx].stadium_distance_meters) || 0;
+        const distMeters =
+          parseFloat(rawResults[idx].stadium_distance_meters) || 0;
         result.distanceMeters = Math.round(distMeters);
         result.distanceKm = Math.round(distMeters / 100) / 10; // 1 kasr
       }
@@ -870,25 +926,31 @@ export class StadiumsService {
         total,
         limit,
         hasNextPage,
-        nextCursor: hasNextPage && data.length > 0
-          ? this.encodeCursor(data[data.length - 1])
-          : null,
+        nextCursor:
+          hasNextPage && data.length > 0
+            ? this.encodeCursor(data[data.length - 1])
+            : null,
         hasRanking: isGeoSearch,
       },
     };
 
-    // Keshga yozish
+    // Keshga yozish — region-based TTL
     await this.multiLevelCache.set(cacheKey, result, {
-      l1TtlMs: 5_000,
-      l2TtlMs: 30_000,
+      l1TtlMs: l1Ttl,
+      l2TtlMs: l2Ttl,
     });
 
     return result;
   }
 
   /**
-   * Yaqin atrofdagi stadionlar — PostGIS ST_DistanceSphere.
-   * Redis GEOADD/GEORADIUS kesh qatlami bilan.
+   * Yaqin atrofdagi stadionlar — Redis GEORADIUS + PostGIS ST_DistanceSphere.
+   *
+   * Optimallashtirilgan ikki bosqichli qidiruv:
+   * 1. Redis GEORADIUS — sub-ms pre-filter (kesh qatlami)
+   * 2. PostGIS ST_DWithin — aniq natijalar (faqat filtrlangan to'plam uchun)
+   *
+   * Agar Redis ishlamasa — to'g'ridan-to'g'ri PostGIS fallback.
    *
    * @param dto NearbyStadiumsDto — lat, lng, radiusKm, limit
    * @returns NearbyStadiumResult[] — stadion + masofa (metr/km)
@@ -898,19 +960,62 @@ export class StadiumsService {
     const limit = dto.limit ?? 20;
 
     // ================================================================
-    // KESH TEKSHIRISH
+    // KESH TEKSHIRISH — yaxlitlangan koordinatalar bilan (region-based)
     // ================================================================
-    const cacheKey = `stadiums:nearby:${dto.lat}:${dto.lng}:${dto.radiusKm}:${limit}`;
+    // Koordinatalarni 2 kasr aniqlikda yaxlitlash (~1.1km aniqlik)
+    // Bu bir xil hududdagi foydalanuvchilar uchun kesh ulashishni oshiradi
+    const latRounded = Math.round(dto.lat * 100) / 100;
+    const lngRounded = Math.round(dto.lng * 100) / 100;
+    const cacheKey = `stadiums:nearby:${latRounded}:${lngRounded}:${dto.radiusKm}:${limit}`;
+
     const cached = await this.multiLevelCache.get<NearbyStadiumResult[]>(
       cacheKey,
-      { l1TtlMs: 10_000, l2TtlMs: 60_000 },
+      { l1TtlMs: 15_000, l2TtlMs: 60_000 },
     );
     if (cached) return cached;
 
     // ================================================================
-    // PostGIS SO'ROV — ST_DWithin + ST_DistanceSphere
+    // 1-BOSQICH: Redis GEORADIUS — tezkor pre-filter (sub-ms)
     // ================================================================
-    const results = await this.stadiumRepository
+    let geoFilteredIds: string[] | null = null;
+
+    try {
+      const store = (this.cacheManager as any).store;
+      const redisClient = store?.client;
+
+      if (redisClient?.geoSearch) {
+        // Redis 6.2+ GEOSEARCH
+        const geoResults = await redisClient.geoSearch(
+          'stadiums:geo',
+          { longitude: dto.lng, latitude: dto.lat },
+          { radius: radiusMeters, unit: 'm' },
+          { SORT: 'ASC', COUNT: { value: limit * 2 } }, // 2x limit — filtrlash uchun zaxira
+        );
+        if (geoResults && geoResults.length > 0) {
+          geoFilteredIds = geoResults;
+        }
+      } else if (redisClient?.geoRadius) {
+        // Redis 5.x fallback — GEORADIUS
+        const geoResults = await redisClient.geoRadius(
+          'stadiums:geo',
+          dto.lng,
+          dto.lat,
+          radiusMeters,
+          'm',
+          { SORT: 'ASC', COUNT: limit * 2 },
+        );
+        if (geoResults && geoResults.length > 0) {
+          geoFilteredIds = geoResults;
+        }
+      }
+    } catch {
+      // Redis geo xatosi — PostGIS fallback ishlaydi
+    }
+
+    // ================================================================
+    // 2-BOSQICH: PostGIS SO'ROV — ST_DWithin + ST_DistanceSphere
+    // ================================================================
+    const qb = this.stadiumRepository
       .createQueryBuilder('stadium')
       .leftJoin('stadium.owner', 'owner')
       .addSelect(['owner.id', 'owner.firstName', 'owner.lastName'])
@@ -926,31 +1031,45 @@ export class StadiumsService {
         'distance_meters',
       )
       .where('stadium.isActive = :isActive', { isActive: true })
-      .andWhere(
+      .comment('/* search:nearby:stadium */');
+
+    // Redis GEORADIUS natijasi bo'lsa — faqat shu ID'lar uchun so'rov
+    // Bu PostGIS ST_DWithin SCAN hajmini keskin kamaytiradi
+    if (geoFilteredIds && geoFilteredIds.length > 0) {
+      qb.andWhere('stadium.id IN (:...geoIds)', { geoIds: geoFilteredIds });
+      qb.setParameter('lng', dto.lng);
+      qb.setParameter('lat', dto.lat);
+    } else {
+      // Redis geo bo'sh yoki xato — to'liq PostGIS qidiruv
+      qb.andWhere(
         `ST_DWithin(
           stadium.location,
           ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography,
           :radius
         )`,
         { lng: dto.lng, lat: dto.lat, radius: radiusMeters },
-      )
-      .orderBy('distance_meters', 'ASC')
-      .take(limit)
-      .comment('/* search:nearby:stadium */')
-      .getRawAndEntities();
+      );
+    }
 
-    const nearbyResults: NearbyStadiumResult[] = results.entities.map((stadium, idx) => {
-      const distMeters = parseFloat(results.raw[idx]?.distance_meters) || 0;
-      return {
-        stadium: stadium as any,
-        distanceMeters: Math.round(distMeters),
-        distanceKm: Math.round(distMeters / 100) / 10,
-      };
-    });
+    qb.orderBy('distance_meters', 'ASC').take(limit);
+
+    const rawAndEntities = await qb.getRawAndEntities();
+
+    const nearbyResults: NearbyStadiumResult[] = rawAndEntities.entities.map(
+      (stadium, idx) => {
+        const distMeters =
+          parseFloat(rawAndEntities.raw[idx]?.distance_meters) || 0;
+        return {
+          stadium: stadium as any,
+          distanceMeters: Math.round(distMeters),
+          distanceKm: Math.round(distMeters / 100) / 10,
+        };
+      },
+    );
 
     // Keshga yozish
     await this.multiLevelCache.set(cacheKey, nearbyResults, {
-      l1TtlMs: 10_000,
+      l1TtlMs: 15_000,
       l2TtlMs: 60_000,
     });
 
@@ -979,8 +1098,8 @@ export class StadiumsService {
 
     // L1 → L2 → DB
     const cached = await this.multiLevelCache.get<Region[]>(cacheKey, {
-      l1TtlMs: 60_000,       // 1 daqiqa (in-memory — juda tez)
-      l2TtlMs: 15 * 60_000,  // 15 daqiqa (Redis)
+      l1TtlMs: 60_000, // 1 daqiqa (in-memory — juda tez)
+      l2TtlMs: 15 * 60_000, // 15 daqiqa (Redis)
     });
     if (cached) return cached;
 
@@ -1112,7 +1231,9 @@ export class StadiumsService {
     }
 
     if (stadium.ownerId !== ownerId) {
-      throw new ForbiddenException('Faqat stadion egasi qo\'ng\'iroqlar tarixini ko\'rishi mumkin');
+      throw new ForbiddenException(
+        "Faqat stadion egasi qo'ng'iroqlar tarixini ko'rishi mumkin",
+      );
     }
 
     const skip = (page - 1) * limit;
@@ -1161,7 +1282,9 @@ export class StadiumsService {
         stadium.districtName = null;
       }
     } catch (error: any) {
-      this.logger.warn(`Region/District nomlarini to'ldirish xatosi: ${error.message}`);
+      this.logger.warn(
+        `Region/District nomlarini to'ldirish xatosi: ${error.message}`,
+      );
     }
   }
 
@@ -1230,8 +1353,9 @@ export class StadiumsService {
    * Stadion yaratilganda, yangilanganda yoki o'chirilganda chaqiriladi.
    *
    * Strategiya:
-   * 1. MultiLevelCache — prefix bo'yicha L1 + L2 tozalash (list/search)
-   * 2. cache-manager — stadiums:list:* kalitlarni tozalash
+   * MultiLevelCache — prefix bo'yicha L1 + L2 tozalash.
+   * findAll() endi MultiLevelCache orqali keshlangani uchun
+   * barcha invalidation bir joyda — prefix-based.
    *
    * MUHIM: store.reset() ISHLATILMAYDI — u barcha modullar keshini
    * tozalaydi (regions, districts, settings va boshqa). Faqat stadion
@@ -1240,21 +1364,13 @@ export class StadiumsService {
   private async invalidateStadiumCache() {
     try {
       // Ko'p darajali keshni prefix bo'yicha tozalash
-      await this.multiLevelCache.invalidateByPrefix('search:stadiums:');
-      await this.multiLevelCache.invalidateByPrefix('stadiums:list:');
-      await this.multiLevelCache.invalidateByPrefix('stadiums:search:');
-      await this.multiLevelCache.invalidateByPrefix('stadiums:nearby:');
-      await this.multiLevelCache.invalidateByPrefix('stadium:detail:');
-
-      // cache-manager dagi stadiums:list:* kalitlarni tozalash
-      // (findAll() metodi cache-manager orqali keshlaydi)
-      const store = (this.cacheManager as any).store;
-      if (store?.client?.keys) {
-        const keys: string[] = await store.client.keys('stadiums:list:*');
-        if (keys.length > 0) {
-          await store.client.del(keys);
-        }
-      }
+      await Promise.all([
+        this.multiLevelCache.invalidateByPrefix('search:stadiums:'),
+        this.multiLevelCache.invalidateByPrefix('stadiums:list:'),
+        this.multiLevelCache.invalidateByPrefix('stadiums:search:'),
+        this.multiLevelCache.invalidateByPrefix('stadiums:nearby:'),
+        this.multiLevelCache.invalidateByPrefix('stadium:detail:'),
+      ]);
     } catch {
       // Kesh tozalash xatosi — e'tiborsiz qoldirish
     }

@@ -1,0 +1,112 @@
+{
+  "common": {
+    "success": "Success",
+    "error": "An error occurred",
+    "not_found": "Not found",
+    "forbidden": "Access denied",
+    "unauthorized": "Authorization required",
+    "bad_request": "Bad request",
+    "too_many_requests": "Too many requests. Please wait",
+    "internal_error": "Internal server error",
+    "validation_error": "Validation error",
+    "conflict": "Data already exists"
+  },
+  "auth": {
+    "login_success": "Successfully logged in",
+    "logout_success": "Successfully logged out",
+    "token_expired": "Token has expired",
+    "token_invalid": "Invalid token",
+    "telegram_invalid": "Invalid Telegram data",
+    "telegram_expired": "Telegram data has expired",
+    "session_terminated": "Session terminated",
+    "all_sessions_terminated": "All sessions terminated"
+  },
+  "user": {
+    "profile_updated": "Profile updated",
+    "not_found": "User not found",
+    "already_exists": "User already exists",
+    "username_taken": "This username is taken",
+    "avatar_uploaded": "Avatar uploaded",
+    "avatar_deleted": "Avatar deleted"
+  },
+  "stadium": {
+    "created": "Stadium created",
+    "updated": "Stadium updated",
+    "deleted": "Stadium deleted",
+    "not_found": "Stadium not found",
+    "not_active": "Stadium is not active",
+    "images_uploaded": "Images uploaded",
+    "image_deleted": "Image deleted",
+    "no_slots_available": "No available time slots"
+  },
+  "booking": {
+    "created": "Booking created",
+    "cancelled": "Booking cancelled",
+    "confirmed": "Booking confirmed",
+    "rejected": "Booking rejected",
+    "not_found": "Booking not found",
+    "slot_taken": "This time slot is already taken",
+    "past_time": "Cannot book past time",
+    "own_stadium": "Cannot book your own stadium",
+    "already_cancelled": "Booking is already cancelled"
+  },
+  "comment": {
+    "created": "Comment added",
+    "updated": "Comment updated",
+    "deleted": "Comment deleted",
+    "not_found": "Comment not found",
+    "moderation_pending": "Comment is under moderation"
+  },
+  "rating": {
+    "created": "Rating submitted",
+    "updated": "Rating updated",
+    "already_rated": "Already rated",
+    "own_stadium": "Cannot rate your own stadium"
+  },
+  "favorite": {
+    "added": "Added to favorites",
+    "removed": "Removed from favorites",
+    "already_added": "Already in favorites"
+  },
+  "settings": {
+    "updated": "Settings updated",
+    "language_changed": "Language changed",
+    "theme_changed": "Theme changed"
+  },
+  "payment": {
+    "success": "Payment successful",
+    "failed": "Payment failed",
+    "refunded": "Payment refunded",
+    "invoice_created": "Invoice created",
+    "invoice_expired": "Invoice has expired"
+  },
+  "deeplink": {
+    "invalid_param": "start_param is empty or invalid",
+    "unknown_format": "Unknown deep link format",
+    "stadium_not_found": "Stadium not found or inactive",
+    "invalid_stadium_id": "Invalid stadium ID format",
+    "invalid_promo": "Invalid promo code",
+    "invalid_referral": "Invalid referral ID"
+  },
+  "admin": {
+    "login_success": "Admin logged in",
+    "login_failed": "Invalid login or password",
+    "account_locked": "Account locked. Please wait",
+    "created": "Admin created",
+    "updated": "Admin updated",
+    "deleted": "Admin deleted",
+    "not_found": "Admin not found",
+    "insufficient_role": "Insufficient permissions"
+  },
+  "search": {
+    "no_results": "No results found",
+    "query_too_short": "Search query is too short"
+  },
+  "storage": {
+    "upload_success": "File uploaded",
+    "upload_failed": "File upload error",
+    "file_too_large": "File size is too large",
+    "invalid_format": "Invalid file format",
+    "max_images_reached": "Maximum number of images reached"
+  }
+}

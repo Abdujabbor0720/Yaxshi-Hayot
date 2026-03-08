@@ -78,7 +78,10 @@ export class GeocodingService {
    * @param lng Uzunlik (longitude)
    * @returns GeocodingResult yoki null (xatolik bo'lsa)
    */
-  async reverseGeocode(lat: number, lng: number): Promise<GeocodingResult | null> {
+  async reverseGeocode(
+    lat: number,
+    lng: number,
+  ): Promise<GeocodingResult | null> {
     // Koordinatalarni yaxlitlash (6 kasr — ~0.1m aniqlik)
     const roundedLat = Math.round(lat * 1_000_000) / 1_000_000;
     const roundedLng = Math.round(lng * 1_000_000) / 1_000_000;
@@ -106,7 +109,8 @@ export class GeocodingService {
     // 3. NOMINATIM API
     // ================================================================
     try {
-      const userAgent = this.configService.get<string>('app.name') || 'YaxshiHayot/1.0';
+      const userAgent =
+        this.configService.get<string>('app.name') || 'YaxshiHayot/1.0';
       const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${roundedLat}&lon=${roundedLng}&zoom=16&addressdetails=1&accept-language=uz,ru,en`;
 
       const controller = new AbortController();
@@ -123,17 +127,27 @@ export class GeocodingService {
       clearTimeout(timeout);
 
       if (!response.ok) {
-        this.logger.warn(`Nominatim API xatosi: ${response.status} ${response.statusText}`);
+        this.logger.warn(
+          `Nominatim API xatosi: ${response.status} ${response.statusText}`,
+        );
         return null;
       }
 
-      const data = await response.json() as any;
+      const data = await response.json();
 
       const result: GeocodingResult = {
         displayName: data.display_name || '',
         region: data.address?.state || data.address?.province || null,
-        district: data.address?.county || data.address?.suburb || data.address?.city_district || null,
-        city: data.address?.city || data.address?.town || data.address?.village || null,
+        district:
+          data.address?.county ||
+          data.address?.suburb ||
+          data.address?.city_district ||
+          null,
+        city:
+          data.address?.city ||
+          data.address?.town ||
+          data.address?.village ||
+          null,
         street: data.address?.road || data.address?.street || null,
         countryCode: data.address?.country_code || null,
       };
@@ -165,18 +179,23 @@ export class GeocodingService {
    * @param query Qidiruv matni (manzil)
    * @returns { lat, lng } yoki null
    */
-  async forwardGeocode(query: string): Promise<{ lat: number; lng: number } | null> {
+  async forwardGeocode(
+    query: string,
+  ): Promise<{ lat: number; lng: number } | null> {
     const cacheKey = `geocode:forward:${query.toLowerCase().trim()}`;
 
     try {
-      const cached = await this.cacheManager.get<{ lat: number; lng: number }>(cacheKey);
+      const cached = await this.cacheManager.get<{ lat: number; lng: number }>(
+        cacheKey,
+      );
       if (cached) return cached;
     } catch {}
 
     await this.enforceRateLimit();
 
     try {
-      const userAgent = this.configService.get<string>('app.name') || 'YaxshiHayot/1.0';
+      const userAgent =
+        this.configService.get<string>('app.name') || 'YaxshiHayot/1.0';
       const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1&countrycodes=uz&accept-language=uz,ru,en`;
 
       const controller = new AbortController();
@@ -194,7 +213,7 @@ export class GeocodingService {
 
       if (!response.ok) return null;
 
-      const data = await response.json() as any[];
+      const data = (await response.json()) as any[];
       if (!data?.length) return null;
 
       const result = {

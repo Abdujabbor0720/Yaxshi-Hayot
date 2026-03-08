@@ -50,9 +50,9 @@ export interface MultiLevelCacheOptions {
 }
 
 const DEFAULT_OPTIONS: MultiLevelCacheOptions = {
-  l1TtlMs: 10_000,     // 10 soniya (in-memory — tez muddatli)
-  l2TtlMs: 60_000,     // 60 soniya (Redis — uzoqroq)
-  l1MaxItems: 5_000,   // 5000 ta element (300K CCU uchun oshirildi)
+  l1TtlMs: 10_000, // 10 soniya (in-memory — tez muddatli)
+  l2TtlMs: 60_000, // 60 soniya (Redis — uzoqroq)
+  l1MaxItems: 5_000, // 5000 ta element (300K CCU uchun oshirildi)
   perBeta: 1.0,
 };
 
@@ -94,7 +94,9 @@ export class MultiLevelCacheService implements OnModuleInit {
     this._redisClient = this.getRedisClient();
     this.logger.log(
       `✅ Ko'p darajali kesh ishga tushdi: L1=${DEFAULT_OPTIONS.l1MaxItems} element, L2=Redis` +
-      (this._redisClient?.multi ? ' (pipeline: ✅)' : ' (pipeline: ❌ fallback)'),
+        (this._redisClient?.multi
+          ? ' (pipeline: ✅)'
+          : ' (pipeline: ❌ fallback)'),
     );
   }
 
@@ -163,6 +165,7 @@ export class MultiLevelCacheService implements OnModuleInit {
         this.logger.debug(`PER: L2 erta yangilash — ${key}`);
         return null; // Yangilash kerak
       },
+      // eslint-disable-next-line @typescript-eslint/require-await
       async () => null, // Redis ishlamasa — null qaytarish, DB'dan olinadi
     );
 
@@ -202,8 +205,11 @@ export class MultiLevelCacheService implements OnModuleInit {
         const base64 = Buffer.from(buffer).toString('base64');
         await this.cacheManager.set(key, base64, opts.l2TtlMs);
       },
+      // eslint-disable-next-line @typescript-eslint/require-await
       async () => {
-        this.logger.debug(`L2 yozish o'tkazib yuborildi (Circuit OPEN): ${key}`);
+        this.logger.debug(
+          `L2 yozish o'tkazib yuborildi (Circuit OPEN): ${key}`,
+        );
       },
     );
   }
@@ -314,7 +320,7 @@ export class MultiLevelCacheService implements OnModuleInit {
           }
         } else {
           // Fallback — parallel GET
-          const promises = missedKeys.map(async key => {
+          const promises = missedKeys.map(async (key) => {
             const raw = await this.cacheManager.get<string>(key);
             if (!raw) return;
             try {
@@ -399,8 +405,9 @@ export class MultiLevelCacheService implements OnModuleInit {
           await Promise.all(promises);
         }
       },
+      // eslint-disable-next-line @typescript-eslint/require-await
       async () => {
-        this.logger.debug('L2 batch yozish o\'tkazib yuborildi (Circuit OPEN)');
+        this.logger.debug("L2 batch yozish o'tkazib yuborildi (Circuit OPEN)");
       },
     );
   }
@@ -450,7 +457,7 @@ export class MultiLevelCacheService implements OnModuleInit {
           }
           await multi.exec();
         } else {
-          await Promise.all(keys.map(key => this.cacheManager.del(key)));
+          await Promise.all(keys.map((key) => this.cacheManager.del(key)));
         }
       },
       async () => {},
@@ -500,7 +507,9 @@ export class MultiLevelCacheService implements OnModuleInit {
                 for (const k of keysToDelete) multi.del(k);
                 await multi.exec();
               } else {
-                await Promise.all(keysToDelete.map(k => this.cacheManager.del(k)));
+                await Promise.all(
+                  keysToDelete.map((k) => this.cacheManager.del(k)),
+                );
               }
               deletedCount += keysToDelete.length;
               keysToDelete.length = 0;
@@ -514,7 +523,9 @@ export class MultiLevelCacheService implements OnModuleInit {
               for (const k of keysToDelete) multi.del(k);
               await multi.exec();
             } else {
-              await Promise.all(keysToDelete.map(k => this.cacheManager.del(k)));
+              await Promise.all(
+                keysToDelete.map((k) => this.cacheManager.del(k)),
+              );
             }
             deletedCount += keysToDelete.length;
           }
@@ -542,7 +553,9 @@ export class MultiLevelCacheService implements OnModuleInit {
     );
 
     if (deletedCount > 0) {
-      this.logger.debug(`🗑️ Invalidated ${deletedCount} keys with prefix: ${prefix}`);
+      this.logger.debug(
+        `🗑️ Invalidated ${deletedCount} keys with prefix: ${prefix}`,
+      );
     }
 
     return deletedCount;
@@ -585,7 +598,9 @@ export class MultiLevelCacheService implements OnModuleInit {
       else failed++;
     }
 
-    this.logger.log(`🔥 Cache warm-up: ${loaded} loaded, ${failed} failed (${warmupEntries.length} total)`);
+    this.logger.log(
+      `🔥 Cache warm-up: ${loaded} loaded, ${failed} failed (${warmupEntries.length} total)`,
+    );
     return { loaded, failed };
   }
 

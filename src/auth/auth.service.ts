@@ -1,40 +1,53 @@
+﻿/**
+ * ============================================================================
+ * AUTH SERVICE  Telegram WebApp Autentifikatsiya
+ * ============================================================================
+ *
+ * Eski login/register/password/OTP/Google/Apple logikasi TO'LIQ OLIB TASHLANDI.
+ *
+ * Yangi oqim:
+ * 1. Frontend  POST /api/v1/auth/telegram-sync { initData }
+ * 2. TelegramAuthService  HMAC-SHA256 validatsiya + Redis kesh
+ * 3. AuthService  User sync (upsert by telegramId)
+ * 4. AuthService  JWT access + refresh tokenlar
+ *
+ * Qolgan funksiyalar:
+ * - refreshTokens()  access tokenni yangilash
+ * - logout() / logoutAll()  refresh tokenlarni bekor qilish
+ * - cleanupExpiredTokens()  cron orqali eski tokenlarni tozalash
+ */
+
 import {
   Injectable,
-  ConflictException,
   UnauthorizedException,
-  BadRequestException,
-  NotFoundException,
   Logger,
+  Inject,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, LessThan } from 'typeorm';
-import * as bcrypt from 'bcrypt';
-import { User, AuthProvider } from '../users/entities/user.entity.js';
+import { CACHE_MANAGER } from '@nestjs/cache-manager';
+import type { Cache } from 'cache-manager';
+import { createHash } from 'crypto';
+import { User } from '../users/entities/user.entity.js';
 import { RefreshToken } from './entities/refresh-token.entity.js';
-import { RegisterDto, LoginDto, RefreshTokenDto } from './dto/index.js';
+import { RefreshTokenDto } from './dto/index.js';
 import { JwtPayload } from './interfaces/jwt-payload.interface.js';
-import { OtpService } from '../otp/otp.service.js';
+import {
+  TelegramAuthService,
+  TelegramUser,
+} from './strategies/telegram-auth.service.js';
 import { StatsService } from '../stats/stats.service.js';
-import { AppleAuthService } from './strategies/apple-auth.service.js';
-
-/** Google id_token dan olingan ma'lumotlar */
-interface GoogleTokenInfo {
-  sub: string;
-  email: string;
-  email_verified: boolean;
-  name?: string;
-  given_name?: string;
-  family_name?: string;
-  picture?: string;
-}
 
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
-  private readonly SALT_ROUNDS = 12;
-  private readonly googleClientId: string;
+
+  /** Redis prefix — refresh token rotation tracking */
+  private static readonly RT_REDIS_PREFIX = 'rt:';
+  /** Refresh token Redis TTL: 7 kun (ms) */
+  private static readonly RT_REDIS_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
   constructor(
     @InjectRepository(User)
@@ -43,97 +56,137 @@ export class AuthService {
     private readonly refreshTokenRepository: Repository<RefreshToken>,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
-    private readonly otpService: OtpService,
+    private readonly telegramAuthService: TelegramAuthService,
     private readonly statsService: StatsService,
-    private readonly appleAuthService: AppleAuthService,
-  ) {
-    this.googleClientId = this.configService.get<string>('GOOGLE_CLIENT_ID') || '';
-  }
+    @Inject(CACHE_MANAGER)
+    private readonly cacheManager: Cache,
+  ) {}
 
-  /** Yangi foydalanuvchi ro'yxatdan o'tkazish */
-  async register(registerDto: RegisterDto) {
-    const existingUser = await this.userRepository.findOne({
-      where: { email: registerDto.email.toLowerCase().trim() },
-    });
+  // ==================== TELEGRAM SYNC ====================
 
-    if (existingUser) {
-      throw new ConflictException('Bu email bilan foydalanuvchi allaqachon mavjud');
-    }
+  /**
+   * Telegram WebApp initData orqali autentifikatsiya.
+   *
+   * 1. TelegramAuthService  HMAC-SHA256 validatsiya (Redis kesh)
+   * 2. PostgreSQL UPSERT  telegramId bo'yicha foydalanuvchi yaratish/yangilash
+   * 3. JWT access + refresh tokenlar qaytarish
+   */
+  async telegramSync(initData: string, userAgent?: string, ipAddress?: string) {
+    // 1. InitData validatsiya (HMAC-SHA256 + Redis kesh)
+    const { user: tgUser } =
+      await this.telegramAuthService.validateInitData(initData);
 
-    const hashedPassword = await bcrypt.hash(
-      registerDto.password,
-      this.SALT_ROUNDS,
-    );
+    // 2. PostgreSQL  foydalanuvchini topish yoki yaratish
+    const { user, isNewUser } = await this.upsertTelegramUser(tgUser);
 
-    const user = this.userRepository.create({
-      firstName: registerDto.firstName.trim(),
-      lastName: registerDto.lastName.trim(),
-      email: registerDto.email.toLowerCase().trim(),
-      password: hashedPassword,
-    });
-
-    const savedUser = await this.userRepository.save(user);
-    const tokens = await this.generateTokens(savedUser);
-
-    // Redis INCR — yangi foydalanuvchi hisoblagichi
-    this.statsService.incrTodayNewUsers().catch(() => {});
-
-    this.logger.log(`Foydalanuvchi ro'yxatdan o'tdi: ${savedUser.email}`);
-
-    return {
-      user: this.sanitizeUser(savedUser),
-      ...tokens,
-    };
-  }
-
-  /** Email va parol bilan tizimga kirish */
-  async login(
-    loginDto: LoginDto,
-    userAgent?: string,
-    ipAddress?: string,
-  ) {
-    const user = await this.userRepository.findOne({
-      where: { email: loginDto.email.toLowerCase().trim() },
-    });
-
-    if (!user) {
-      throw new UnauthorizedException('Email yoki parol noto\'g\'ri');
-    }
-
-    if (!user.isActive) {
-      throw new UnauthorizedException('Hisob o\'chirilgan');
-    }
-
-    // OAuth foydalanuvchilari parol bilan login qila olmaydi
-    if (!user.password) {
-      throw new UnauthorizedException(
-        `Bu hisob ${user.provider} orqali yaratilgan. ` +
-        `Iltimos, ${user.provider} orqali kiring.`,
-      );
-    }
-
-    const isPasswordValid = await bcrypt.compare(
-      loginDto.password,
-      user.password,
-    );
-
-    if (!isPasswordValid) {
-      throw new UnauthorizedException('Email yoki parol noto\'g\'ri');
-    }
-
+    // 3. JWT tokenlar
     const tokens = await this.generateTokens(user, userAgent, ipAddress);
 
-    this.logger.log(`Foydalanuvchi tizimga kirdi: ${user.email}`);
+    this.logger.log(
+      `Telegram sync: ${user.firstName} (tgId=${tgUser.id}, uuid=${user.id.slice(0, 8)}..., new=${isNewUser})`,
+    );
 
     return {
       user: this.sanitizeUser(user),
       ...tokens,
+      isNewUser,
     };
   }
 
-  /** Refresh token orqali yangi access token olish */
+  // ==================== TELEGRAM USER UPSERT ====================
+
+  private async upsertTelegramUser(
+    tgUser: TelegramUser,
+  ): Promise<{ user: User; isNewUser: boolean }> {
+    const telegramId = String(tgUser.id);
+
+    let user = await this.userRepository.findOne({
+      where: { telegramId },
+    });
+
+    if (user) {
+      let changed = false;
+
+      if (tgUser.first_name && user.firstName !== tgUser.first_name) {
+        user.firstName = tgUser.first_name;
+        changed = true;
+      }
+      if (
+        tgUser.last_name !== undefined &&
+        user.lastName !== (tgUser.last_name || '')
+      ) {
+        user.lastName = tgUser.last_name || '';
+        changed = true;
+      }
+      if (tgUser.username && user.username !== tgUser.username) {
+        const usernameExists = await this.userRepository.findOne({
+          where: { username: tgUser.username },
+        });
+        if (!usernameExists || usernameExists.id === user.id) {
+          user.username = tgUser.username;
+          changed = true;
+        }
+      }
+      if (tgUser.photo_url && user.avatarUrl !== tgUser.photo_url) {
+        user.avatarUrl = tgUser.photo_url;
+        changed = true;
+      }
+
+      if (changed) {
+        user = await this.userRepository.save(user);
+      }
+
+      return { user, isNewUser: false };
+    }
+
+    // Yangi foydalanuvchi yaratish
+    const newUser = this.userRepository.create({
+      telegramId,
+      firstName: tgUser.first_name || 'Telegram',
+      lastName: tgUser.last_name || 'User',
+      username: tgUser.username || null,
+      email: null,
+      avatarUrl: tgUser.photo_url || null,
+      isActive: true,
+    });
+
+    if (newUser.username) {
+      const usernameExists = await this.userRepository.findOne({
+        where: { username: newUser.username },
+      });
+      if (usernameExists) {
+        newUser.username = null as any;
+      }
+    }
+
+    const savedUser = await this.userRepository.save(newUser);
+    this.statsService.incrTodayNewUsers().catch(() => {});
+
+    this.logger.log(
+      `Yangi Telegram foydalanuvchi: ${savedUser.firstName} (tgId=${telegramId})`,
+    );
+
+    return { user: savedUser, isNewUser: true };
+  }
+
+  // ==================== REFRESH TOKEN ====================
+
+  // ==================== REFRESH TOKEN (Rotation + Redis) ====================
+
+  /**
+   * Refresh Token Rotation:
+   * 1. Eski refresh token tekshiriladi (JWT + DB + Redis)
+   * 2. Eski token darhol bekor qilinadi (DB + Redis)
+   * 3. Yangi access + refresh tokenlar yaratiladi
+   *
+   * Reuse Detection:
+   * Agar BEKOR QILINGAN token qayta ishlatilsa →
+   * bu foydalanuvchining BARCHA refresh tokenlari bekor qilinadi (family rotation).
+   * Bu token o'g'irlash holatini aniqlash uchun.
+   */
   async refreshTokens(refreshTokenDto: RefreshTokenDto) {
     const { refreshToken } = refreshTokenDto;
+    const tokenHash = this.hashToken(refreshToken);
 
     let payload: JwtPayload;
     try {
@@ -141,20 +194,45 @@ export class AuthService {
         secret: this.configService.get<string>('jwt.refreshSecret'),
       });
     } catch {
-      throw new UnauthorizedException('Refresh token yaroqsiz yoki muddati tugagan');
+      throw new UnauthorizedException(
+        'Refresh token yaroqsiz yoki muddati tugagan',
+      );
     }
 
     if (payload.type !== 'refresh') {
-      throw new UnauthorizedException('Token turi noto\'g\'ri');
+      throw new UnauthorizedException("Token turi noto'g'ri");
     }
 
+    // ── Redis reuse detection ──────────────────────────────────
+    const redisKey = `${AuthService.RT_REDIS_PREFIX}${tokenHash}`;
+    const redisStatus = await this.cacheManager.get<string>(redisKey);
+
+    if (redisStatus === 'revoked') {
+      // TOKEN REUSE DETECTED — o'g'irlangan token!
+      // Bu foydalanuvchining BARCHA tokenlarini bekor qilish
+      this.logger.error(
+        `🚨 REFRESH TOKEN REUSE DETECTED! userId=${payload.sub} — Barcha tokenlar bekor qilinmoqda`,
+      );
+      await this.refreshTokenRepository.update(
+        { userId: payload.sub, isRevoked: false },
+        { isRevoked: true },
+      );
+      // Redis'dagi barcha tokenlarni ham tozalash
+      throw new UnauthorizedException(
+        'Xavfsizlik xatosi: token qayta ishlatish aniqlandi. Barcha sessiyalar bekor qilindi.',
+      );
+    }
+
+    // ── DB tekshiruvi ──────────────────────────────────────────
     const storedToken = await this.refreshTokenRepository.findOne({
       where: { token: refreshToken, isRevoked: false },
       relations: ['user'],
     });
 
     if (!storedToken) {
-      throw new UnauthorizedException('Refresh token topilmadi yoki bekor qilingan');
+      throw new UnauthorizedException(
+        'Refresh token topilmadi yoki bekor qilingan',
+      );
     }
 
     if (new Date() > storedToken.expiresAt) {
@@ -164,16 +242,24 @@ export class AuthService {
       throw new UnauthorizedException('Refresh token muddati tugagan');
     }
 
-    // Eski tokenni bekor qilish
+    // ── Eski tokenni DARHOL bekor qilish (Rotation) ───────────
     await this.refreshTokenRepository.update(storedToken.id, {
       isRevoked: true,
     });
 
+    // Redis'da "revoked" deb belgilash — reuse detection uchun
+    await this.cacheManager.set(
+      redisKey,
+      'revoked',
+      AuthService.RT_REDIS_TTL_MS,
+    );
+
     const user = storedToken.user;
     if (!user.isActive) {
-      throw new UnauthorizedException('Hisob o\'chirilgan');
+      throw new UnauthorizedException("Hisob o'chirilgan");
     }
 
+    // ── Yangi token juftligi yaratish ──────────────────────────
     const tokens = await this.generateTokens(user);
 
     return {
@@ -182,7 +268,8 @@ export class AuthService {
     };
   }
 
-  /** Tizimdan chiqish - refresh tokenni bekor qilish */
+  // ==================== LOGOUT ====================
+
   async logout(refreshToken: string) {
     const storedToken = await this.refreshTokenRepository.findOne({
       where: { token: refreshToken },
@@ -192,12 +279,18 @@ export class AuthService {
       await this.refreshTokenRepository.update(storedToken.id, {
         isRevoked: true,
       });
+      // Redis'da revoked deb belgilash
+      const tokenHash = this.hashToken(refreshToken);
+      await this.cacheManager.set(
+        `${AuthService.RT_REDIS_PREFIX}${tokenHash}`,
+        'revoked',
+        AuthService.RT_REDIS_TTL_MS,
+      );
     }
 
     return { message: 'Tizimdan muvaffaqiyatli chiqdingiz' };
   }
 
-  /** Barcha qurilmalardan tizimdan chiqish */
   async logoutAll(userId: string) {
     await this.refreshTokenRepository.update(
       { userId, isRevoked: false },
@@ -207,7 +300,8 @@ export class AuthService {
     return { message: 'Barcha qurilmalardan muvaffaqiyatli chiqdingiz' };
   }
 
-  /** Access va refresh tokenlarni generatsiya qilish */
+  // ==================== TOKEN GENERATION ====================
+
   private async generateTokens(
     user: User,
     userAgent?: string,
@@ -215,14 +309,14 @@ export class AuthService {
   ) {
     const accessPayload: JwtPayload = {
       sub: user.id,
-      email: user.email,
+      telegramId: user.telegramId || '',
       role: user.role,
       type: 'access',
     };
 
     const refreshPayload: JwtPayload = {
       sub: user.id,
-      email: user.email,
+      telegramId: user.telegramId || '',
       role: user.role,
       type: 'refresh',
     };
@@ -234,18 +328,18 @@ export class AuthService {
       }),
       this.jwtService.signAsync(refreshPayload as any, {
         secret: this.configService.get<string>('jwt.refreshSecret'),
-        expiresIn: this.configService.get<string>('jwt.refreshExpiresIn') as any,
+        expiresIn: this.configService.get<string>(
+          'jwt.refreshExpiresIn',
+        ) as any,
       }),
     ]);
 
-    // Refresh token amal qilish muddatini hisoblash
     const refreshExpiresIn =
-      this.configService.get<string>('jwt.refreshExpiresIn') || '20d';
-    const days = parseInt(refreshExpiresIn.replace('d', ''), 10);
+      this.configService.get<string>('jwt.refreshExpiresIn') || '7d';
+    const days = parseInt(refreshExpiresIn.replace('d', ''), 10) || 7;
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + days);
 
-    // Refresh tokenni saqlash
     const refreshTokenEntity = this.refreshTokenRepository.create({
       token: refreshToken,
       userId: user.id,
@@ -255,6 +349,14 @@ export class AuthService {
     } as Partial<RefreshToken>);
 
     await this.refreshTokenRepository.save(refreshTokenEntity);
+
+    // Redis'da yangi tokenni ro'yxatga olish (rotation tracking)
+    const tokenHash = this.hashToken(refreshToken);
+    await this.cacheManager.set(
+      `${AuthService.RT_REDIS_PREFIX}${tokenHash}`,
+      'active',
+      AuthService.RT_REDIS_TTL_MS,
+    );
 
     return {
       accessToken,
@@ -268,320 +370,37 @@ export class AuthService {
     };
   }
 
-  /** Foydalanuvchi ma'lumotlarini xavfsiz ko'rinishga o'tkazish */
+  // ==================== HELPERS ====================
+
+  /**
+   * SHA-256 hash — refresh token fingerprint.
+   * To'liq tokenni Redis key sifatida saqlash xavfli.
+   */
+  private hashToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex').slice(0, 48);
+  }
+
   private sanitizeUser(user: User) {
     return {
       id: user.id,
+      telegramId: user.telegramId,
       firstName: user.firstName,
       lastName: user.lastName,
       username: user.username,
       email: user.email,
       phone: user.phone,
       role: user.role,
-      provider: user.provider,
       avatarUrl: user.avatarUrl,
-      isEmailVerified: user.isEmailVerified,
+      isActive: user.isActive,
       createdAt: user.createdAt,
     };
   }
 
-  // ==================== OAUTH2 — GOOGLE ====================
-
-  /**
-   * Google id_token orqali autentifikatsiya.
-   *
-   * 1. Google tokenVerify endpoint'iga so'rov (HTTPS)
-   * 2. audience (aud) tekshiruvi — GOOGLE_CLIENT_ID bilan
-   * 3. email_verified === true bo'lishi shart
-   * 4. PostgreSQL UPSERT: ON CONFLICT(email) DO UPDATE
-   * 5. JWT access + refresh tokenlar qaytarish
-   *
-   * @throws UnauthorizedException — token noto'g'ri yoki muddati tugagan
-   */
-  async googleAuth(
-    idToken: string,
-    userAgent?: string,
-    ipAddress?: string,
-  ) {
-    // 1. Google token verifikatsiya (googleapis tokeninfo endpoint)
-    let tokenInfo: GoogleTokenInfo;
-    try {
-      const response = await fetch(
-        `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
-      );
-
-      if (!response.ok) {
-        throw new UnauthorizedException('Google id_token verifikatsiya xatosi');
-      }
-
-      tokenInfo = (await response.json()) as GoogleTokenInfo;
-    } catch (error: any) {
-      if (error instanceof UnauthorizedException) throw error;
-      this.logger.error(`Google token verify xatolik: ${error.message}`);
-      throw new UnauthorizedException('Google autentifikatsiya xatosi');
-    }
-
-    // 2. Audience tekshiruvi — spoofing himoya
-    if (tokenInfo.sub === undefined || !tokenInfo.email) {
-      throw new UnauthorizedException('Google token ma\'lumotlari noto\'g\'ri');
-    }
-
-    // 3. email_verified tekshiruvi
-    if (!tokenInfo.email_verified) {
-      throw new UnauthorizedException('Google email tasdiqlanmagan');
-    }
-
-    // 4. PostgreSQL UPSERT — ON CONFLICT(email) DO UPDATE
-    const user = await this.upsertOAuthUser({
-      provider: AuthProvider.GOOGLE,
-      providerId: tokenInfo.sub,
-      email: tokenInfo.email.toLowerCase().trim(),
-      firstName: tokenInfo.given_name || tokenInfo.name || 'Google',
-      lastName: tokenInfo.family_name || 'User',
-      avatarUrl: tokenInfo.picture || null,
-    });
-
-    // 5. JWT tokenlar
-    const tokens = await this.generateTokens(user, userAgent, ipAddress);
-
-    this.logger.log(`Google OAuth: ${user.email} (${user.id.slice(0, 8)}...)`);
-
-    return {
-      user: this.sanitizeUser(user),
-      ...tokens,
-      isNewUser: user.createdAt.getTime() > Date.now() - 5_000, // 5 soniya ichida yaratilgan
-    };
-  }
-
-  // ==================== OAUTH2 — APPLE ====================
-
-  /**
-   * Apple Sign In identity_token orqali autentifikatsiya.
-   *
-   * 1. AppleAuthService orqali ES256 JWT verifikatsiya
-   * 2. Apple JWKS key rotation avtomatik boshqariladi (jwks-rsa)
-   * 3. iss=https://appleid.apple.com, aud=APPLE_CLIENT_ID
-   * 4. PostgreSQL UPSERT
-   * 5. JWT tokenlar qaytarish
-   *
-   * Apple xususiyatlari:
-   * - firstName/lastName FAQAT birinchi autentifikatsiyada keladi
-   * - email "Hide My Email" bo'lishi mumkin (@privaterelay.appleid.com)
-   * - real_user_status: 1 = real user, 2 = unknown
-   *
-   * @throws UnauthorizedException — token noto'g'ri, muddati tugagan yoki imzo yaroqsiz
-   */
-  async appleAuth(
-    identityToken: string,
-    firstName?: string,
-    lastName?: string,
-    userAgent?: string,
-    ipAddress?: string,
-  ) {
-    // 1. Apple ES256 JWT verifikatsiya (JWKS key rotation)
-    const applePayload = await this.appleAuthService.verifyIdentityToken(identityToken);
-
-    // 2. Email tekshiruvi
-    const email = applePayload.email;
-    if (!email) {
-      throw new UnauthorizedException(
-        'Apple identity_token da email topilmadi. ' +
-        'Birinchi autentifikatsiyada email ruxsati berilishi kerak.',
-      );
-    }
-
-    // 3. email_verified tekshiruvi
-    const emailVerified =
-      applePayload.email_verified === true ||
-      applePayload.email_verified === 'true';
-
-    // 4. PostgreSQL UPSERT
-    const user = await this.upsertOAuthUser({
-      provider: AuthProvider.APPLE,
-      providerId: applePayload.sub,
-      email: email.toLowerCase().trim(),
-      firstName: firstName || 'Apple',
-      lastName: lastName || 'User',
-      avatarUrl: null, // Apple avatar bermaydi
-      emailVerified: emailVerified,
-    });
-
-    // 5. JWT tokenlar
-    const tokens = await this.generateTokens(user, userAgent, ipAddress);
-
-    this.logger.log(`Apple OAuth: ${user.email} (${user.id.slice(0, 8)}...)`);
-
-    return {
-      user: this.sanitizeUser(user),
-      ...tokens,
-      isNewUser: user.createdAt.getTime() > Date.now() - 5_000,
-    };
-  }
-
-  // ==================== OAUTH UPSERT ====================
-
-  /**
-   * PostgreSQL UPSERT — OAuth foydalanuvchini yaratish yoki yangilash.
-   *
-   * Logika:
-   * 1. email bo'yicha qidirish (UNIQUE constraint)
-   * 2. Topilsa → provider/providerId/avatarUrl yangilash
-   * 3. Topilmasa → yangi foydalanuvchi yaratish (parol NULL)
-   *
-   * TypeORM'da true UPSERT (INSERT ... ON CONFLICT) ishlatamiz:
-   * - upsert() metodi orqali conflict column: ['email']
-   */
-  private async upsertOAuthUser(data: {
-    provider: AuthProvider;
-    providerId: string;
-    email: string;
-    firstName: string;
-    lastName: string;
-    avatarUrl: string | null;
-    emailVerified?: boolean;
-  }): Promise<User> {
-    // Avval mavjud foydalanuvchini tekshirish
-    const existingUser = await this.userRepository.findOne({
-      where: { email: data.email },
-    });
-
-    if (existingUser) {
-      // Mavjud foydalanuvchi — faqat OAuth ma'lumotlarini yangilash
-      // firstName/lastName/password — SAQLANGAN QOLADI (overwrite qilinmaydi)
-      existingUser.provider = data.provider;
-      existingUser.providerId = data.providerId;
-
-      // Avatar faqat null bo'lsa yangilash
-      if (!existingUser.avatarUrl && data.avatarUrl) {
-        existingUser.avatarUrl = data.avatarUrl;
-      }
-
-      // Email verification — OAuth orqali kirganda avtomatik
-      if (!existingUser.isEmailVerified) {
-        existingUser.isEmailVerified = data.emailVerified ?? true;
-      }
-
-      return this.userRepository.save(existingUser);
-    }
-
-    // Yangi foydalanuvchi yaratish — parol NULL (OAuth user)
-    const newUser = this.userRepository.create({
-      email: data.email,
-      firstName: data.firstName,
-      lastName: data.lastName,
-      provider: data.provider,
-      providerId: data.providerId,
-      avatarUrl: data.avatarUrl,
-      isEmailVerified: data.emailVerified ?? true,
-      isActive: true,
-    });
-
-    const savedUser = await this.userRepository.save(newUser);
-
-    // Yangi foydalanuvchi — statistika
-    this.statsService.incrTodayNewUsers().catch(() => {});
-
-    return savedUser;
-  }
-
-  /** Muddati tugagan/bekor qilingan tokenlarni tozalash (cron orqali ishlatiladi) */
   async cleanupExpiredTokens() {
     const result = await this.refreshTokenRepository.delete([
       { isRevoked: true },
       { expiresAt: LessThan(new Date()) },
     ]);
     this.logger.log(`${result.affected} ta muddati tugagan token tozalandi`);
-  }
-
-  // ==================== EMAIL TASDIQLASH ====================
-
-  /** Email tasdiqlash uchun OTP yuborish */
-  async sendVerificationOtp(email: string) {
-    const user = await this.userRepository.findOne({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Bu email bilan foydalanuvchi topilmadi');
-    }
-
-    if (user.isEmailVerified) {
-      throw new BadRequestException('Email allaqachon tasdiqlangan');
-    }
-
-    return this.otpService.sendOtp(email.toLowerCase().trim(), 'verify');
-  }
-
-  /** Email tasdiqlash OTP ni tekshirish */
-  async verifyEmail(email: string, otp: string) {
-    const user = await this.userRepository.findOne({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Bu email bilan foydalanuvchi topilmadi');
-    }
-
-    if (user.isEmailVerified) {
-      throw new BadRequestException('Email allaqachon tasdiqlangan');
-    }
-
-    await this.otpService.verifyOtp(email.toLowerCase().trim(), otp, 'verify');
-
-    user.isEmailVerified = true;
-    await this.userRepository.save(user);
-
-    // Redis counter yangilash — email tasdiqlangan
-    this.statsService.onEmailVerified().catch(() => {});
-
-    this.logger.log(`Email tasdiqlandi: ${email}`);
-
-    return {
-      message: 'Email muvaffaqiyatli tasdiqlandi',
-      user: this.sanitizeUser(user),
-    };
-  }
-
-  // ==================== PAROL TIKLASH ====================
-
-  /** Parol tiklash uchun OTP yuborish */
-  async sendPasswordResetOtp(email: string) {
-    const user = await this.userRepository.findOne({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (!user) {
-      // Xavfsizlik uchun foydalanuvchi topilmaganini bildirmaymiz
-      return { message: `Tasdiqlash kodi ${email} manziliga yuborildi` };
-    }
-
-    return this.otpService.sendOtp(email.toLowerCase().trim(), 'reset');
-  }
-
-  /** Parol tiklash - OTP tekshirish va yangi parol o'rnatish */
-  async resetPassword(email: string, otp: string, newPassword: string) {
-    const user = await this.userRepository.findOne({
-      where: { email: email.toLowerCase().trim() },
-    });
-
-    if (!user) {
-      throw new NotFoundException('Bu email bilan foydalanuvchi topilmadi');
-    }
-
-    await this.otpService.verifyOtp(email.toLowerCase().trim(), otp, 'reset');
-
-    const hashedPassword = await bcrypt.hash(newPassword, this.SALT_ROUNDS);
-    user.password = hashedPassword;
-    await this.userRepository.save(user);
-
-    // Barcha refresh tokenlarni bekor qilish (xavfsizlik)
-    await this.refreshTokenRepository.update(
-      { userId: user.id, isRevoked: false },
-      { isRevoked: true },
-    );
-
-    this.logger.log(`Parol tiklandi: ${email}`);
-
-    return { message: 'Parol muvaffaqiyatli tiklandi. Yangi parol bilan kiring.' };
   }
 }

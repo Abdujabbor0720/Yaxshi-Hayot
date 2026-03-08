@@ -28,7 +28,10 @@ export class StadiumAmenitiesDto {
   @IsOptional()
   hasShower?: boolean;
 
-  @ApiPropertyOptional({ example: true, description: 'Kiyinish xonasi mavjudmi' })
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Kiyinish xonasi mavjudmi',
+  })
   @IsBoolean()
   @IsOptional()
   hasDressingRoom?: boolean;
@@ -58,7 +61,10 @@ export class StadiumAmenitiesDto {
   @IsOptional()
   hasTribune?: boolean;
 
-  @ApiPropertyOptional({ example: true, description: 'Inventar (to\'p, forma) ijaraga beriladi' })
+  @ApiPropertyOptional({
+    example: true,
+    description: "Inventar (to'p, forma) ijaraga beriladi",
+  })
   @IsBoolean()
   @IsOptional()
   hasInventory?: boolean;
@@ -75,12 +81,18 @@ export class CreateStadiumDto {
   @MaxLength(200)
   name: string;
 
-  @ApiProperty({ example: 'Professional futbol stadioni — tabiiy o\'t, dush, yoritish', description: 'Batafsil tavsif' })
+  @ApiProperty({
+    example: "Professional futbol stadioni — tabiiy o't, dush, yoritish",
+    description: 'Batafsil tavsif',
+  })
   @IsString()
   @IsNotEmpty()
   description: string;
 
-  @ApiProperty({ example: 'Tashkent, Yunusobod tumani, Ahmad Donish ko\'chasi 1', description: 'To\'liq manzil' })
+  @ApiProperty({
+    example: "Tashkent, Yunusobod tumani, Ahmad Donish ko'chasi 1",
+    description: "To'liq manzil",
+  })
   @IsString()
   @IsNotEmpty()
   @MaxLength(300)
@@ -89,7 +101,11 @@ export class CreateStadiumDto {
   /**
    * @deprecated Phase 10 dan boshlab regionId/districtId ishlating.
    */
-  @ApiPropertyOptional({ example: 'Tashkent', deprecated: true, description: 'Shahar (deprecated — regionId ishlating)' })
+  @ApiPropertyOptional({
+    example: 'Tashkent',
+    deprecated: true,
+    description: 'Shahar (deprecated — regionId ishlating)',
+  })
   @IsString()
   @IsOptional()
   @MaxLength(100)
@@ -98,7 +114,11 @@ export class CreateStadiumDto {
   /**
    * @deprecated Phase 10 dan boshlab regionId/districtId ishlating.
    */
-  @ApiPropertyOptional({ example: 'Yunusobod', deprecated: true, description: 'Tuman (deprecated — districtId ishlating)' })
+  @ApiPropertyOptional({
+    example: 'Yunusobod',
+    deprecated: true,
+    description: 'Tuman (deprecated — districtId ishlating)',
+  })
   @IsString()
   @IsOptional()
   @MaxLength(100)
@@ -118,13 +138,19 @@ export class CreateStadiumDto {
   // GEO-SPATIAL KOORDINATALAR
   // ================================================================
 
-  @ApiPropertyOptional({ example: 41.311081, description: 'Kenglik (latitude) — -90..90' })
+  @ApiPropertyOptional({
+    example: 41.311081,
+    description: 'Kenglik (latitude) — -90..90',
+  })
   @Type(() => Number)
   @IsLatitude()
   @IsOptional()
   latitude?: number;
 
-  @ApiPropertyOptional({ example: 69.240562, description: 'Uzunlik (longitude) — -180..180' })
+  @ApiPropertyOptional({
+    example: 69.240562,
+    description: 'Uzunlik (longitude) — -180..180',
+  })
   @Type(() => Number)
   @IsLongitude()
   @IsOptional()
@@ -134,14 +160,20 @@ export class CreateStadiumDto {
   // REGION / DISTRICT (Normalized)
   // ================================================================
 
-  @ApiPropertyOptional({ example: 1, description: 'Viloyat ID (regions jadvalidan)' })
+  @ApiPropertyOptional({
+    example: 1,
+    description: 'Viloyat ID (regions jadvalidan)',
+  })
   @Type(() => Number)
   @IsInt()
   @Min(1)
   @IsOptional()
   regionId?: number;
 
-  @ApiPropertyOptional({ example: 5, description: 'Tuman ID (districts jadvalidan)' })
+  @ApiPropertyOptional({
+    example: 5,
+    description: 'Tuman ID (districts jadvalidan)',
+  })
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -172,12 +204,18 @@ export class CreateStadiumDto {
   // ISH VAQTI
   // ================================================================
 
-  @ApiPropertyOptional({ example: '06:00', description: 'Ochilish vaqti (HH:mm formatida)' })
+  @ApiPropertyOptional({
+    example: '06:00',
+    description: 'Ochilish vaqti (HH:mm formatida)',
+  })
   @IsMilitaryTime()
   @IsOptional()
   openTime?: string;
 
-  @ApiPropertyOptional({ example: '23:00', description: 'Yopilish vaqti (HH:mm formatida)' })
+  @ApiPropertyOptional({
+    example: '23:00',
+    description: 'Yopilish vaqti (HH:mm formatida)',
+  })
   @IsMilitaryTime()
   @IsOptional()
   closeTime?: string;
@@ -186,7 +224,10 @@ export class CreateStadiumDto {
   // QULAYLIKLAR VA XUSUSIYATLAR
   // ================================================================
 
-  @ApiPropertyOptional({ example: '+998901234567', description: 'Aloqa telefon raqami' })
+  @ApiPropertyOptional({
+    example: '+998901234567',
+    description: 'Aloqa telefon raqami',
+  })
   @IsString()
   @IsOptional()
   @MaxLength(20)
@@ -205,7 +246,10 @@ export class CreateStadiumDto {
   @IsOptional()
   facilities?: string[];
 
-  @ApiPropertyOptional({ example: 22, description: 'Maydon sig\'imi (o\'yinchilar soni)' })
+  @ApiPropertyOptional({
+    example: 22,
+    description: "Maydon sig'imi (o'yinchilar soni)",
+  })
   @Type(() => Number)
   @IsInt()
   @Min(1)
@@ -216,7 +260,7 @@ export class CreateStadiumDto {
   @ApiPropertyOptional({
     example: GrassType.ARTIFICIAL,
     enum: GrassType,
-    description: 'O\'t turi: artificial, natural, hybrid, none',
+    description: "O't turi: artificial, natural, hybrid, none",
   })
   @IsEnum(GrassType)
   @IsOptional()
@@ -242,7 +286,10 @@ export class CreateStadiumDto {
   amenities?: StadiumAmenitiesDto;
 
   @ApiPropertyOptional({
-    example: ['https://example.com/stadium1.jpg', 'https://example.com/stadium2.jpg'],
+    example: [
+      'https://example.com/stadium1.jpg',
+      'https://example.com/stadium2.jpg',
+    ],
     description: 'Stadion rasmlari URL lari',
   })
   @IsArray()

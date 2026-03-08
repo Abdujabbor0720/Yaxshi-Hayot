@@ -33,7 +33,8 @@ import { PaginatedResult } from '../common/dto/index.js';
 const favSetKey = (userId: string) => `user:${userId}:favorites`;
 
 /** Redis key — stadion saqlangan soni */
-const stadiumSavesKey = (stadiumId: string) => `stadium:${stadiumId}:saves_count`;
+const stadiumSavesKey = (stadiumId: string) =>
+  `stadium:${stadiumId}:saves_count`;
 
 @Injectable()
 export class FavoritesService {
@@ -59,7 +60,10 @@ export class FavoritesService {
    * 3. Redis SADD — O(1)
    * 4. Redis HINCRBY — saves counter +1
    */
-  async addFavorite(userId: string, stadiumId: string): Promise<{ added: true; savesCount: number }> {
+  async addFavorite(
+    userId: string,
+    stadiumId: string,
+  ): Promise<{ added: true; savesCount: number }> {
     // Stadion mavjudligini tekshirish
     const stadium = await this.stadiumRepository.findOne({
       where: { id: stadiumId, isActive: true },
@@ -92,7 +96,10 @@ export class FavoritesService {
    * 2. Redis SREM — O(1)
    * 3. Redis HINCRBY — saves counter -1
    */
-  async removeFavorite(userId: string, stadiumId: string): Promise<{ removed: true; savesCount: number }> {
+  async removeFavorite(
+    userId: string,
+    stadiumId: string,
+  ): Promise<{ removed: true; savesCount: number }> {
     const result = await this.favoriteRepository.delete({ userId, stadiumId });
 
     if (result.affected === 0) {
@@ -108,7 +115,10 @@ export class FavoritesService {
   /**
    * Toggle — sevimlida bo'lsa olib tashlash, bo'lmasa qo'shish.
    */
-  async toggleFavorite(userId: string, stadiumId: string): Promise<{ isFavorite: boolean; savesCount: number }> {
+  async toggleFavorite(
+    userId: string,
+    stadiumId: string,
+  ): Promise<{ isFavorite: boolean; savesCount: number }> {
     const isFav = await this.isFavorite(userId, stadiumId);
 
     if (isFav) {
@@ -166,7 +176,10 @@ export class FavoritesService {
    * Redis SMEMBERS + Set intersection — O(n).
    * Stadion ro'yxatini ko'rsatishda ishlatiladi.
    */
-  async batchIsFavorite(userId: string, stadiumIds: string[]): Promise<Record<string, boolean>> {
+  async batchIsFavorite(
+    userId: string,
+    stadiumIds: string[],
+  ): Promise<Record<string, boolean>> {
     const result: Record<string, boolean> = {};
     for (const id of stadiumIds) {
       result[id] = false;
@@ -223,7 +236,12 @@ export class FavoritesService {
       .createQueryBuilder('favorite')
       .leftJoinAndSelect('favorite.stadium', 'stadium')
       .leftJoin('stadium.owner', 'owner')
-      .addSelect(['owner.id', 'owner.firstName', 'owner.lastName', 'owner.username'])
+      .addSelect([
+        'owner.id',
+        'owner.firstName',
+        'owner.lastName',
+        'owner.username',
+      ])
       .leftJoin('stadium.region', 'region')
       .addSelect(['region.id', 'region.name'])
       .leftJoin('stadium.district_rel', 'district_rel')
@@ -288,7 +306,9 @@ export class FavoritesService {
     try {
       const client = this.getRedisClient();
       if (client?.set) {
-        await client.set(stadiumSavesKey(stadiumId), count.toString(), { EX: 3600 });
+        await client.set(stadiumSavesKey(stadiumId), count.toString(), {
+          EX: 3600,
+        });
       }
     } catch {}
 
@@ -313,7 +333,10 @@ export class FavoritesService {
   // REDIS YORDAMCHI METODLAR
   // ================================================================
 
-  private async redisAddFavorite(userId: string, stadiumId: string): Promise<number> {
+  private async redisAddFavorite(
+    userId: string,
+    stadiumId: string,
+  ): Promise<number> {
     try {
       const client = this.getRedisClient();
       if (client?.sAdd) {
@@ -329,7 +352,10 @@ export class FavoritesService {
     return this.favoriteRepository.count({ where: { stadiumId } });
   }
 
-  private async redisRemoveFavorite(userId: string, stadiumId: string): Promise<number> {
+  private async redisRemoveFavorite(
+    userId: string,
+    stadiumId: string,
+  ): Promise<number> {
     try {
       const client = this.getRedisClient();
       if (client?.sRem) {

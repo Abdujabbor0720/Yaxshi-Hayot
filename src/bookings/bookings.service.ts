@@ -61,6 +61,8 @@ import {
 } from './dto/index.js';
 import { PaginatedResult } from '../common/dto/index.js';
 import { StatsService } from '../stats/stats.service.js';
+import { AvailabilityCacheService } from './availability-cache.service.js';
+import { MultiLevelCacheService } from '../common/cache/multi-level-cache.service.js';
 
 /** Bron yaratilgandan keyin tasdiqlanishi kerak bo'lgan vaqt (soat) */
 const BOOKING_EXPIRY_HOURS = 24;
@@ -78,6 +80,8 @@ export class BookingsService {
     private readonly stadiumRepository: Repository<Stadium>,
     private readonly dataSource: DataSource,
     private readonly statsService: StatsService,
+    private readonly availabilityCache: AvailabilityCacheService,
+    private readonly multiLevelCache: MultiLevelCacheService,
   ) {}
 
   // ================================================================
@@ -112,7 +116,9 @@ export class BookingsService {
     today.setHours(0, 0, 0, 0);
 
     if (slotDate < today) {
-      throw new BadRequestException('O\'tgan sana uchun vaqt oynasi yaratib bo\'lmaydi');
+      throw new BadRequestException(
+        "O'tgan sana uchun vaqt oynasi yaratib bo'lmaydi",
+      );
     }
 
     // Vaqt oralig'ini tekshirish
@@ -168,11 +174,19 @@ export class BookingsService {
       newSlots.push(timeSlot);
     }
 
-    return this.timeSlotRepository.save(newSlots);
+    const saved = await this.timeSlotRepository.save(newSlots);
+
+    // Availability keshni tozalash — yangi slotlar qo'shildi
+    this.availabilityCache
+      .invalidateDay(stadiumId, createTimeSlotsDto.date)
+      .catch(() => {});
+
+    return saved;
   }
 
   /**
-   * Stadion vaqt oynalarini olish
+   * Stadion vaqt oynalarini olish.
+   * MultiLevelCache: L1=10s, L2=60s (tez-tez so'raladigan endpoint)
    */
   async getTimeSlots(
     stadiumId: string,
@@ -186,35 +200,41 @@ export class BookingsService {
       throw new NotFoundException('Stadion topilmadi');
     }
 
-    const qb = this.timeSlotRepository
-      .createQueryBuilder('slot')
-      .where('slot.stadiumId = :stadiumId', { stadiumId })
-      .leftJoinAndSelect('slot.booking', 'booking');
+    // Kesh kaliti
+    const cacheKey = `bookings:timeslots:${stadiumId}:${JSON.stringify(query)}`;
 
-    if (query.date) {
-      qb.andWhere('slot.date = :date', { date: query.date });
-    } else {
-      // Odatda bugungi va kelgusi kunlarni ko'rsatish
-      const today = new Date().toISOString().split('T')[0];
-      qb.andWhere('slot.date >= :today', { today });
-    }
+    return this.multiLevelCache.getOrSet<PaginatedResult<TimeSlot>>(
+      cacheKey,
+      async () => {
+        const qb = this.timeSlotRepository
+          .createQueryBuilder('slot')
+          .where('slot.stadiumId = :stadiumId', { stadiumId })
+          .leftJoinAndSelect('slot.booking', 'booking');
 
-    if (query.status) {
-      qb.andWhere('slot.status = :status', { status: query.status });
-    }
+        if (query.date) {
+          qb.andWhere('slot.date = :date', { date: query.date });
+        } else {
+          // Odatda bugungi va kelgusi kunlarni ko'rsatish
+          const today = new Date().toISOString().split('T')[0];
+          qb.andWhere('slot.date >= :today', { today });
+        }
 
-    const page = query.page ?? 1;
-    const limit = query.limit ?? 20;
-    const skip = (page - 1) * limit;
+        if (query.status) {
+          qb.andWhere('slot.status = :status', { status: query.status });
+        }
 
-    qb.orderBy('slot.date', 'ASC').addOrderBy('slot.startTime', 'ASC');
+        const page = query.page ?? 1;
+        const limit = query.limit ?? 20;
+        const skip = (page - 1) * limit;
 
-    const [data, total] = await qb
-      .take(limit)
-      .skip(skip)
-      .getManyAndCount();
+        qb.orderBy('slot.date', 'ASC').addOrderBy('slot.startTime', 'ASC');
 
-    return new PaginatedResult(data, total, page, limit);
+        const [data, total] = await qb.take(limit).skip(skip).getManyAndCount();
+
+        return new PaginatedResult(data, total, page, limit);
+      },
+      { l1TtlMs: 10_000, l2TtlMs: 60_000 },
+    );
   }
 
   // ================================================================
@@ -281,15 +301,13 @@ export class BookingsService {
 
       if (slotDate < today) {
         throw new BadRequestException(
-          'O\'tgan vaqt oynalarini bron qilib bo\'lmaydi',
+          "O'tgan vaqt oynalarini bron qilib bo'lmaydi",
         );
       }
 
       // O'z stadionini band qilishga ruxsat yo'q
       if (timeSlot.stadium.ownerId === userId) {
-        throw new BadRequestException(
-          'O\'z stadioningizni band qila olmaysiz',
-        );
+        throw new BadRequestException("O'z stadioningizni band qila olmaysiz");
       }
 
       // Bu foydalanuvchining bu stadion uchun PENDING broni bormi?
@@ -304,7 +322,7 @@ export class BookingsService {
       if (existingPending) {
         throw new ConflictException(
           'Bu stadion uchun allaqachon PENDING broningiz bor. ' +
-          'Avval u tasdiqlansin yoki bekor qiling.',
+            'Avval u tasdiqlansin yoki bekor qiling.',
         );
       }
 
@@ -339,15 +357,31 @@ export class BookingsService {
       // Redis INCR — yangi booking hisoblagichi
       this.statsService.incrTodayBookings().catch(() => {});
 
+      // Availability kesh yangilash — slot HOLD ga o'tdi
+      this.availabilityCache
+        .updateSlotInCache(
+          timeSlot.stadiumId,
+          timeSlot.date,
+          timeSlot.startTime,
+          TimeSlotStatus.HOLD,
+        )
+        .catch(() => {});
+
+      // TimeSlot list keshni tozalash
+      this.multiLevelCache
+        .invalidateByPrefix(`bookings:timeslots:${timeSlot.stadiumId}:`)
+        .catch(() => {});
+
       this.logger.log(
         `📅 Yangi bron: booking=${savedBooking.id.slice(0, 8)}... ` +
-        `user=${userId.slice(0, 8)}... slot=${timeSlot.id.slice(0, 8)}... ` +
-        `status=PENDING (24h muddat)`,
+          `user=${userId.slice(0, 8)}... slot=${timeSlot.id.slice(0, 8)}... ` +
+          `status=PENDING (24h muddat)`,
       );
 
       return {
         booking: savedBooking,
-        message: 'Bron qilindi! Stadion egasi 24 soat ichida tasdiqlashi kerak.',
+        message:
+          'Bron qilindi! Stadion egasi 24 soat ichida tasdiqlashi kerak.',
         expiresAt,
       };
     } catch (error: any) {
@@ -357,7 +391,7 @@ export class BookingsService {
       if (error.name === 'OptimisticLockVersionMismatchError') {
         throw new ConflictException(
           'Bu vaqt oynasi boshqa foydalanuvchi tomonidan band qilindi. ' +
-          'Iltimos, boshqa vaqt tanlang.',
+            'Iltimos, boshqa vaqt tanlang.',
         );
       }
 
@@ -416,7 +450,7 @@ export class BookingsService {
       // Muddati o'tgan emasligini tekshirish
       if (booking.expiresAt < new Date()) {
         throw new BadRequestException(
-          'Bron muddati o\'tgan. Foydalanuvchi qayta bron qilishi kerak.',
+          "Bron muddati o'tgan. Foydalanuvchi qayta bron qilishi kerak.",
         );
       }
 
@@ -424,7 +458,7 @@ export class BookingsService {
       if (booking.timeSlot && booking.timeSlot.status !== TimeSlotStatus.HOLD) {
         throw new ConflictException(
           `TimeSlot holati kutilmagan: ${booking.timeSlot.status}. ` +
-          'Bron muddati o\'tgan yoki tizim xatosi.',
+            "Bron muddati o'tgan yoki tizim xatosi.",
         );
       }
 
@@ -446,9 +480,25 @@ export class BookingsService {
       // Redis INCR — booking accepted hisoblagichi
       this.statsService.onBookingAccepted().catch(() => {});
 
+      // Availability kesh yangilash — slot BOOKED ga o'tdi
+      if (booking.timeSlot) {
+        this.availabilityCache
+          .updateSlotInCache(
+            booking.stadiumId,
+            booking.timeSlot.date,
+            booking.timeSlot.startTime,
+            TimeSlotStatus.BOOKED,
+          )
+          .catch(() => {});
+
+        this.multiLevelCache
+          .invalidateByPrefix(`bookings:timeslots:${booking.stadiumId}:`)
+          .catch(() => {});
+      }
+
       this.logger.log(
         `✅ ACCEPTED: booking=${bookingId.slice(0, 8)}... ` +
-        `by=${deciderId.slice(0, 8)}... ${isAdmin ? '(admin)' : '(owner)'}`,
+          `by=${deciderId.slice(0, 8)}... ${isAdmin ? '(admin)' : '(owner)'}`,
       );
 
       return booking;
@@ -523,9 +573,25 @@ export class BookingsService {
       // Redis INCR — booking rejected hisoblagichi
       this.statsService.onBookingRejected().catch(() => {});
 
+      // Availability kesh yangilash — slot AVAILABLE ga qaytdi
+      if (booking.timeSlot) {
+        this.availabilityCache
+          .updateSlotInCache(
+            booking.stadiumId,
+            booking.timeSlot.date,
+            booking.timeSlot.startTime,
+            TimeSlotStatus.AVAILABLE,
+          )
+          .catch(() => {});
+
+        this.multiLevelCache
+          .invalidateByPrefix(`bookings:timeslots:${booking.stadiumId}:`)
+          .catch(() => {});
+      }
+
       this.logger.log(
         `❌ REJECTED: booking=${bookingId.slice(0, 8)}... ` +
-        `by=${deciderId.slice(0, 8)}... reason="${reason.slice(0, 50)}"`,
+          `by=${deciderId.slice(0, 8)}... reason="${reason.slice(0, 50)}"`,
       );
 
       return booking;
@@ -553,11 +619,7 @@ export class BookingsService {
    * - PENDING → CANCELLED (hali tasdiqlanmagan)
    * - ACCEPTED → CANCELLED (tasdiqlangan, lekin bekor qilindi)
    */
-  async cancelBooking(
-    bookingId: string,
-    userId: string,
-    isAdmin = false,
-  ) {
+  async cancelBooking(bookingId: string, userId: string, isAdmin = false) {
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
     await queryRunner.startTransaction('SERIALIZABLE');
@@ -615,9 +677,25 @@ export class BookingsService {
         this.statsService.onBookingCancelled().catch(() => {});
       }
 
+      // Availability kesh yangilash — slot AVAILABLE ga qaytdi
+      if (booking.timeSlot) {
+        this.availabilityCache
+          .updateSlotInCache(
+            booking.stadiumId,
+            booking.timeSlot.date,
+            booking.timeSlot.startTime,
+            TimeSlotStatus.AVAILABLE,
+          )
+          .catch(() => {});
+
+        this.multiLevelCache
+          .invalidateByPrefix(`bookings:timeslots:${booking.stadiumId}:`)
+          .catch(() => {});
+      }
+
       this.logger.log(
         `🚫 CANCELLED: booking=${bookingId.slice(0, 8)}... ` +
-        `by=${userId.slice(0, 8)}...`,
+          `by=${userId.slice(0, 8)}...`,
       );
 
       return { message: 'Bron muvaffaqiyatli bekor qilindi' };
@@ -675,7 +753,7 @@ export class BookingsService {
 
     if (stadium.ownerId !== ownerId) {
       throw new ForbiddenException(
-        'Faqat stadion egasi bronlarni ko\'rishi mumkin',
+        "Faqat stadion egasi bronlarni ko'rishi mumkin",
       );
     }
 
@@ -721,18 +799,28 @@ export class BookingsService {
 
     if (timeSlot.stadium.ownerId !== userId) {
       throw new ForbiddenException(
-        'Faqat stadion egasi vaqt oynalarini o\'chirishi mumkin',
+        "Faqat stadion egasi vaqt oynalarini o'chirishi mumkin",
       );
     }
 
     if (timeSlot.status !== TimeSlotStatus.AVAILABLE) {
       throw new BadRequestException(
-        'Band yoki hold vaqt oynasini o\'chirib bo\'lmaydi. Avval bronni bekor qiling.',
+        "Band yoki hold vaqt oynasini o'chirib bo'lmaydi. Avval bronni bekor qiling.",
       );
     }
 
     await this.timeSlotRepository.remove(timeSlot);
-    return { message: 'Vaqt oynasi muvaffaqiyatli o\'chirildi' };
+
+    // Availability keshni tozalash — slot o'chirildi
+    this.availabilityCache
+      .invalidateDay(timeSlot.stadiumId, timeSlot.date)
+      .catch(() => {});
+
+    this.multiLevelCache
+      .invalidateByPrefix(`bookings:timeslots:${timeSlot.stadiumId}:`)
+      .catch(() => {});
+
+    return { message: "Vaqt oynasi muvaffaqiyatli o'chirildi" };
   }
 
   /**
@@ -754,25 +842,44 @@ export class BookingsService {
 
     if (timeSlot.stadium.ownerId !== userId) {
       throw new ForbiddenException(
-        'Faqat stadion egasi vaqt oynasi holatini o\'zgartirishi mumkin',
+        "Faqat stadion egasi vaqt oynasi holatini o'zgartirishi mumkin",
       );
     }
 
     // HOLD faqat tizim tomonidan (createBooking) o'rnatiladi
     if (status === TimeSlotStatus.HOLD) {
       throw new BadRequestException(
-        'HOLD holatini faqat tizim o\'rnatishi mumkin (bron yaratilganda)',
+        "HOLD holatini faqat tizim o'rnatishi mumkin (bron yaratilganda)",
       );
     }
 
     // HOLD yoki BOOKED holatdagi slotni faqat AVAILABLE ga qaytarish mumkin
-    if (timeSlot.status !== TimeSlotStatus.AVAILABLE && status !== TimeSlotStatus.AVAILABLE) {
+    if (
+      timeSlot.status !== TimeSlotStatus.AVAILABLE &&
+      status !== TimeSlotStatus.AVAILABLE
+    ) {
       throw new BadRequestException(
         'Band vaqt oynasini faqat AVAILABLE holatiga qaytarish mumkin',
       );
     }
 
     timeSlot.status = status;
-    return this.timeSlotRepository.save(timeSlot);
+    const saved = await this.timeSlotRepository.save(timeSlot);
+
+    // Availability kesh yangilash
+    this.availabilityCache
+      .updateSlotInCache(
+        timeSlot.stadiumId,
+        timeSlot.date,
+        timeSlot.startTime,
+        status,
+      )
+      .catch(() => {});
+
+    this.multiLevelCache
+      .invalidateByPrefix(`bookings:timeslots:${timeSlot.stadiumId}:`)
+      .catch(() => {});
+
+    return saved;
   }
 }

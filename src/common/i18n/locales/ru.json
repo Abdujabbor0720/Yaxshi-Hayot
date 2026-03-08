@@ -1,0 +1,112 @@
+{
+  "common": {
+    "success": "Успешно",
+    "error": "Произошла ошибка",
+    "not_found": "Не найдено",
+    "forbidden": "Доступ запрещён",
+    "unauthorized": "Требуется авторизация",
+    "bad_request": "Неверный запрос",
+    "too_many_requests": "Слишком много запросов. Пожалуйста, подождите",
+    "internal_error": "Внутренняя ошибка сервера",
+    "validation_error": "Ошибка валидации",
+    "conflict": "Данные уже существуют"
+  },
+  "auth": {
+    "login_success": "Вы успешно вошли в систему",
+    "logout_success": "Вы вышли из системы",
+    "token_expired": "Срок действия токена истёк",
+    "token_invalid": "Недействительный токен",
+    "telegram_invalid": "Недействительные данные Telegram",
+    "telegram_expired": "Данные Telegram устарели",
+    "session_terminated": "Сессия завершена",
+    "all_sessions_terminated": "Все сессии завершены"
+  },
+  "user": {
+    "profile_updated": "Профиль обновлён",
+    "not_found": "Пользователь не найден",
+    "already_exists": "Пользователь уже существует",
+    "username_taken": "Это имя пользователя занято",
+    "avatar_uploaded": "Аватар загружен",
+    "avatar_deleted": "Аватар удалён"
+  },
+  "stadium": {
+    "created": "Стадион создан",
+    "updated": "Стадион обновлён",
+    "deleted": "Стадион удалён",
+    "not_found": "Стадион не найден",
+    "not_active": "Стадион неактивен",
+    "images_uploaded": "Изображения загружены",
+    "image_deleted": "Изображение удалено",
+    "no_slots_available": "Нет свободного времени"
+  },
+  "booking": {
+    "created": "Бронирование создано",
+    "cancelled": "Бронирование отменено",
+    "confirmed": "Бронирование подтверждено",
+    "rejected": "Бронирование отклонено",
+    "not_found": "Бронирование не найдено",
+    "slot_taken": "Это время уже занято",
+    "past_time": "Невозможно забронировать прошедшее время",
+    "own_stadium": "Нельзя забронировать свой стадион",
+    "already_cancelled": "Бронирование уже отменено"
+  },
+  "comment": {
+    "created": "Комментарий добавлен",
+    "updated": "Комментарий обновлён",
+    "deleted": "Комментарий удалён",
+    "not_found": "Комментарий не найден",
+    "moderation_pending": "Комментарий на модерации"
+  },
+  "rating": {
+    "created": "Оценка поставлена",
+    "updated": "Оценка обновлена",
+    "already_rated": "Оценка уже поставлена",
+    "own_stadium": "Нельзя оценить свой стадион"
+  },
+  "favorite": {
+    "added": "Добавлено в избранное",
+    "removed": "Удалено из избранного",
+    "already_added": "Уже в избранном"
+  },
+  "settings": {
+    "updated": "Настройки обновлены",
+    "language_changed": "Язык изменён",
+    "theme_changed": "Тема изменена"
+  },
+  "payment": {
+    "success": "Оплата успешна",
+    "failed": "Оплата не прошла",
+    "refunded": "Оплата возвращена",
+    "invoice_created": "Счёт создан",
+    "invoice_expired": "Срок действия счёта истёк"
+  },
+  "deeplink": {
+    "invalid_param": "start_param пустой или недействительный",
+    "unknown_format": "Неизвестный формат deep link",
+    "stadium_not_found": "Стадион не найден или неактивен",
+    "invalid_stadium_id": "Недействительный формат ID стадиона",
+    "invalid_promo": "Недействительный промокод",
+    "invalid_referral": "Недействительный реферальный ID"
+  },
+  "admin": {
+    "login_success": "Администратор вошёл в систему",
+    "login_failed": "Неверный логин или пароль",
+    "account_locked": "Аккаунт заблокирован. Пожалуйста, подождите",
+    "created": "Администратор создан",
+    "updated": "Администратор обновлён",
+    "deleted": "Администратор удалён",
+    "not_found": "Администратор не найден",
+    "insufficient_role": "Недостаточно прав"
+  },
+  "search": {
+    "no_results": "Результаты не найдены",
+    "query_too_short": "Поисковый запрос слишком короткий"
+  },
+  "storage": {
+    "upload_success": "Файл загружен",
+    "upload_failed": "Ошибка загрузки файла",
+    "file_too_large": "Размер файла слишком большой",
+    "invalid_format": "Недопустимый формат файла",
+    "max_images_reached": "Достигнуто максимальное количество изображений"
+  }
+}

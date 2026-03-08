@@ -11,7 +11,8 @@ export class SearchController {
   @Get()
   @ApiOperation({
     summary: 'Foydalanuvchi va stadionlarni qidirish',
-    description: 'type=users — username bo\'yicha qidirish, type=stadiums — stadionlarni qidirish. Tur ko\'rsatilmasa ikkalasi ham qidiriladi.',
+    description:
+      "type=users — username bo'yicha qidirish, type=stadiums — stadionlarni qidirish. Tur ko'rsatilmasa ikkalasi ham qidiriladi.",
   })
   @ApiResponse({
     status: 200,
@@ -19,11 +20,25 @@ export class SearchController {
     schema: {
       example: {
         users: {
-          data: [{ id: 'uuid', firstName: 'Ali', lastName: 'Valiyev', username: 'ali_valiyev' }],
+          data: [
+            {
+              id: 'uuid',
+              firstName: 'Ali',
+              lastName: 'Valiyev',
+              username: 'ali_valiyev',
+            },
+          ],
           meta: { total: 1, page: 1, limit: 20, totalPages: 1 },
         },
         stadiums: {
-          data: [{ id: 'uuid', name: 'Champions Arena', address: 'Toshkent', averageRating: 4.5 }],
+          data: [
+            {
+              id: 'uuid',
+              name: 'Champions Arena',
+              address: 'Toshkent',
+              averageRating: 4.5,
+            },
+          ],
           meta: { total: 1, page: 1, limit: 20, totalPages: 1 },
         },
       },

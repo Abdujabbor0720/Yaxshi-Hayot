@@ -13,8 +13,12 @@ import { Booking } from '../bookings/entities/booking.entity.js';
 import { Comment } from '../comments/entities/comment.entity.js';
 import { AdminUserQueryDto, ChangeRoleDto } from './dto/index.js';
 import { PaginatedResult } from '../common/dto/index.js';
-import { EmailService } from '../email/email.service.js';
 import { StatsService } from '../stats/stats.service.js';
+import { AuditService } from '../audit/audit.service.js';
+import {
+  AuditAction,
+  AuditTargetType,
+} from '../audit/entities/audit-log.entity.js';
 
 /**
  * Admin xizmati.
@@ -37,8 +41,8 @@ export class AdminService {
     private readonly bookingRepository: Repository<Booking>,
     @InjectRepository(Comment)
     private readonly commentRepository: Repository<Comment>,
-    private readonly emailService: EmailService,
     private readonly statsService: StatsService,
+    private readonly auditService: AuditService,
   ) {}
 
   // ==================== FOYDALANUVCHILAR BOSHQARUVI ====================
@@ -60,7 +64,6 @@ export class AdminService {
         'user.phone',
         'user.role',
         'user.isActive',
-        'user.isEmailVerified',
         'user.createdAt',
         'user.updatedAt',
       ]);
@@ -87,10 +90,7 @@ export class AdminService {
 
     qb.orderBy('user.createdAt', 'DESC');
 
-    const [data, total] = await qb
-      .take(limit)
-      .skip(skip)
-      .getManyAndCount();
+    const [data, total] = await qb.take(limit).skip(skip).getManyAndCount();
 
     return new PaginatedResult(data, total, page, limit);
   }
@@ -100,9 +100,16 @@ export class AdminService {
     const user = await this.userRepository.findOne({
       where: { id: userId },
       select: [
-        'id', 'firstName', 'lastName', 'username', 'email',
-        'phone', 'role', 'isActive', 'isEmailVerified',
-        'createdAt', 'updatedAt',
+        'id',
+        'firstName',
+        'lastName',
+        'username',
+        'email',
+        'phone',
+        'role',
+        'isActive',
+        'createdAt',
+        'updatedAt',
       ],
     });
 
@@ -129,7 +136,7 @@ export class AdminService {
   ) {
     // Faqat superadmin rol o'zgartira oladi
     if (currentUser.role !== UserRole.SUPERADMIN) {
-      throw new ForbiddenException('Faqat superadmin rol o\'zgartira oladi');
+      throw new ForbiddenException("Faqat superadmin rol o'zgartira oladi");
     }
 
     const targetUser = await this.userRepository.findOne({
@@ -143,7 +150,7 @@ export class AdminService {
     // Superadmin boshqa superadminning rolini o'zgartira olmaydi
     if (targetUser.role === UserRole.SUPERADMIN) {
       throw new ForbiddenException(
-        'Superadmin boshqa superadminning rolini o\'zgartira olmaydi',
+        "Superadmin boshqa superadminning rolini o'zgartira olmaydi",
       );
     }
 
@@ -159,18 +166,30 @@ export class AdminService {
     await this.userRepository.save(targetUser);
 
     // Redis counter yangilash — rol o'zgarishi
-    this.statsService.onUserRoleChanged(oldRole, changeRoleDto.role).catch(() => {});
+    this.statsService
+      .onUserRoleChanged(oldRole, changeRoleDto.role)
+      .catch(() => {});
 
-    // Agar admin qilinsa, email xabar yuborish
+    // Agar admin qilinsa — Telegram bot orqali xabardor qilinadi (kelajakda)
     if (changeRoleDto.role === UserRole.ADMIN && oldRole !== UserRole.ADMIN) {
-      await this.emailService.sendAdminNotification(
-        targetUser.email,
-        targetUser.firstName,
+      this.logger.log(
+        `🛡️ Admin tayinlandi: ${targetUser.firstName} (tgId=${targetUser.telegramId})`,
       );
     }
 
+    // Audit log — rol o'zgarishi
+    this.auditService.log({
+      actor: currentUser.id,
+      actorName: currentUser.firstName,
+      action: AuditAction.USER_ROLE_CHANGED,
+      targetType: AuditTargetType.USER,
+      targetId: targetUser.id,
+      targetName: targetUser.firstName,
+      details: { oldRole, newRole: changeRoleDto.role },
+    });
+
     this.logger.log(
-      `Rol o'zgartirildi: ${targetUser.email} | ${oldRole} → ${changeRoleDto.role} | Bajaruvchi: ${currentUser.email}`,
+      `Rol o'zgartirildi: ${targetUser.email || targetUser.telegramId} | ${oldRole} → ${changeRoleDto.role} | Bajaruvchi: ${currentUser.email || currentUser.telegramId}`,
     );
 
     return {
@@ -197,17 +216,22 @@ export class AdminService {
 
     // O'zini bloklay olmaydi
     if (targetUser.id === currentUser.id) {
-      throw new BadRequestException('O\'zingizni bloklay olmaysiz');
+      throw new BadRequestException("O'zingizni bloklay olmaysiz");
     }
 
     // Superadminni bloklab bo'lmaydi
     if (targetUser.role === UserRole.SUPERADMIN) {
-      throw new ForbiddenException('Superadminni bloklab bo\'lmaydi');
+      throw new ForbiddenException("Superadminni bloklab bo'lmaydi");
     }
 
     // Admin faqat oddiy foydalanuvchini bloklashi mumkin
-    if (currentUser.role === UserRole.ADMIN && targetUser.role !== UserRole.USER) {
-      throw new ForbiddenException('Admin faqat oddiy foydalanuvchini bloklashi mumkin');
+    if (
+      currentUser.role === UserRole.ADMIN &&
+      targetUser.role !== UserRole.USER
+    ) {
+      throw new ForbiddenException(
+        'Admin faqat oddiy foydalanuvchini bloklashi mumkin',
+      );
     }
 
     targetUser.isActive = !targetUser.isActive;
@@ -234,7 +258,9 @@ export class AdminService {
   /** Foydalanuvchini o'chirish (faqat superadmin) */
   async deleteUser(targetUserId: string, currentUser: User) {
     if (currentUser.role !== UserRole.SUPERADMIN) {
-      throw new ForbiddenException('Faqat superadmin foydalanuvchini o\'chira oladi');
+      throw new ForbiddenException(
+        "Faqat superadmin foydalanuvchini o'chira oladi",
+      );
     }
 
     const targetUser = await this.userRepository.findOne({
@@ -247,24 +273,23 @@ export class AdminService {
 
     // Superadminni o'chirib bo'lmaydi
     if (targetUser.role === UserRole.SUPERADMIN) {
-      throw new ForbiddenException('Superadmin hisobini o\'chirib bo\'lmaydi');
+      throw new ForbiddenException("Superadmin hisobini o'chirib bo'lmaydi");
     }
 
     // Redis counter yangilash — o'chirishdan oldin ma'lumotlarni olish
     const wasActive = targetUser.isActive;
-    const wasVerified = targetUser.isEmailVerified;
     const role = targetUser.role;
 
     await this.userRepository.remove(targetUser);
 
     // Redis DECR hooks
-    this.statsService.onUserDeleted(wasActive, wasVerified, role).catch(() => {});
+    this.statsService.onUserDeleted(wasActive, role).catch(() => {});
 
     this.logger.log(
       `Foydalanuvchi o'chirildi: ${targetUser.email} | Bajaruvchi: ${currentUser.email}`,
     );
 
-    return { message: 'Foydalanuvchi muvaffaqiyatli o\'chirildi' };
+    return { message: "Foydalanuvchi muvaffaqiyatli o'chirildi" };
   }
 
   // ==================== STADIONLAR BOSHQARUVI ====================
@@ -306,7 +331,7 @@ export class AdminService {
       `Stadion o'chirildi: ${stadium.name} | Bajaruvchi: ${currentUser.email}`,
     );
 
-    return { message: 'Stadion muvaffaqiyatli o\'chirildi' };
+    return { message: "Stadion muvaffaqiyatli o'chirildi" };
   }
 
   // ==================== IZOHLAR BOSHQARUVI ====================
@@ -330,7 +355,7 @@ export class AdminService {
       `Izoh o'chirildi: ${commentId} | Bajaruvchi: ${currentUser.email}`,
     );
 
-    return { message: 'Izoh muvaffaqiyatli o\'chirildi' };
+    return { message: "Izoh muvaffaqiyatli o'chirildi" };
   }
 
   // ==================== STATISTIKA ====================

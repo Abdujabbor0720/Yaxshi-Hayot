@@ -38,7 +38,7 @@ export interface CircuitBreakerOptions {
 
 const DEFAULT_OPTIONS: CircuitBreakerOptions = {
   failureThreshold: 5,
-  resetTimeoutMs: 30_000,  // 30 soniya
+  resetTimeoutMs: 30_000, // 30 soniya
   failureWindowMs: 60_000, // 1 daqiqa
   name: 'CircuitBreaker',
 };

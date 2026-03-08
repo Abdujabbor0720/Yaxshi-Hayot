@@ -1,0 +1,112 @@
+{
+  "common": {
+    "success": "Muvaffaqiyatli",
+    "error": "Xatolik yuz berdi",
+    "not_found": "Topilmadi",
+    "forbidden": "Ruxsat yo'q",
+    "unauthorized": "Avtorizatsiya talab qilinadi",
+    "bad_request": "Noto'g'ri so'rov",
+    "too_many_requests": "Juda ko'p so'rov. Iltimos, biroz kutib turing",
+    "internal_error": "Ichki server xatosi",
+    "validation_error": "Validatsiya xatosi",
+    "conflict": "Ma'lumot allaqachon mavjud"
+  },
+  "auth": {
+    "login_success": "Tizimga muvaffaqiyatli kirdingiz",
+    "logout_success": "Tizimdan chiqildi",
+    "token_expired": "Token muddati tugagan",
+    "token_invalid": "Token yaroqsiz",
+    "telegram_invalid": "Telegram ma'lumotlari yaroqsiz",
+    "telegram_expired": "Telegram ma'lumotlari eskirgan",
+    "session_terminated": "Sessiya tugatildi",
+    "all_sessions_terminated": "Barcha sessiyalar tugatildi"
+  },
+  "user": {
+    "profile_updated": "Profil yangilandi",
+    "not_found": "Foydalanuvchi topilmadi",
+    "already_exists": "Foydalanuvchi allaqachon mavjud",
+    "username_taken": "Bu username band",
+    "avatar_uploaded": "Avatar yuklandi",
+    "avatar_deleted": "Avatar o'chirildi"
+  },
+  "stadium": {
+    "created": "Stadion yaratildi",
+    "updated": "Stadion yangilandi",
+    "deleted": "Stadion o'chirildi",
+    "not_found": "Stadion topilmadi",
+    "not_active": "Stadion faol emas",
+    "images_uploaded": "Rasmlar yuklandi",
+    "image_deleted": "Rasm o'chirildi",
+    "no_slots_available": "Bo'sh vaqt yo'q"
+  },
+  "booking": {
+    "created": "Bron yaratildi",
+    "cancelled": "Bron bekor qilindi",
+    "confirmed": "Bron tasdiqlandi",
+    "rejected": "Bron rad etildi",
+    "not_found": "Bron topilmadi",
+    "slot_taken": "Bu vaqt allaqachon band",
+    "past_time": "O'tgan vaqtga bron qilib bo'lmaydi",
+    "own_stadium": "O'z stadioningizni bron qilib bo'lmaydi",
+    "already_cancelled": "Bron allaqachon bekor qilingan"
+  },
+  "comment": {
+    "created": "Izoh qo'shildi",
+    "updated": "Izoh yangilandi",
+    "deleted": "Izoh o'chirildi",
+    "not_found": "Izoh topilmadi",
+    "moderation_pending": "Izoh moderatsiyada"
+  },
+  "rating": {
+    "created": "Baho qo'yildi",
+    "updated": "Baho yangilandi",
+    "already_rated": "Allaqachon baho qo'yilgan",
+    "own_stadium": "O'z stadioningizga baho qo'yib bo'lmaydi"
+  },
+  "favorite": {
+    "added": "Sevimlilarga qo'shildi",
+    "removed": "Sevimlilardan olib tashlandi",
+    "already_added": "Allaqachon sevimlilarda"
+  },
+  "settings": {
+    "updated": "Sozlamalar yangilandi",
+    "language_changed": "Til o'zgartirildi",
+    "theme_changed": "Mavzu o'zgartirildi"
+  },
+  "payment": {
+    "success": "To'lov muvaffaqiyatli",
+    "failed": "To'lov amalga oshmadi",
+    "refunded": "To'lov qaytarildi",
+    "invoice_created": "Hisob-faktura yaratildi",
+    "invoice_expired": "Hisob-faktura muddati tugagan"
+  },
+  "deeplink": {
+    "invalid_param": "start_param bo'sh yoki yaroqsiz",
+    "unknown_format": "Noma'lum deep link format",
+    "stadium_not_found": "Stadion topilmadi yoki faol emas",
+    "invalid_stadium_id": "Yaroqsiz stadion ID formati",
+    "invalid_promo": "Yaroqsiz promo kod",
+    "invalid_referral": "Yaroqsiz referal ID"
+  },
+  "admin": {
+    "login_success": "Admin tizimga kirdi",
+    "login_failed": "Noto'g'ri login yoki parol",
+    "account_locked": "Hisob qulflangan. Biroz kutib turing",
+    "created": "Admin yaratildi",
+    "updated": "Admin yangilandi",
+    "deleted": "Admin o'chirildi",
+    "not_found": "Admin topilmadi",
+    "insufficient_role": "Yetarli huquq yo'q"
+  },
+  "search": {
+    "no_results": "Natija topilmadi",
+    "query_too_short": "Qidiruv so'zi juda qisqa"
+  },
+  "storage": {
+    "upload_success": "Fayl yuklandi",
+    "upload_failed": "Fayl yuklash xatosi",
+    "file_too_large": "Fayl hajmi juda katta",
+    "invalid_format": "Yaroqsiz fayl formati",
+    "max_images_reached": "Maksimal rasm soniga yetildi"
+  }
+}

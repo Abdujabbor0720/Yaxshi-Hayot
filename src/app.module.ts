@@ -1,7 +1,7 @@
-import { Module } from '@nestjs/common';
+import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ScheduleModule } from '@nestjs/schedule';
 import { APP_GUARD } from '@nestjs/core';
@@ -10,7 +10,7 @@ import {
   jwtConfig,
   appConfig,
   redisConfig,
-  smtpConfig,
+  storageConfig,
 } from './config/index.js';
 import { AuthModule } from './auth/auth.module.js';
 import { UsersModule } from './users/users.module.js';
@@ -20,29 +20,34 @@ import { CommentsModule } from './comments/comments.module.js';
 import { RatingsModule } from './ratings/ratings.module.js';
 import { SearchModule } from './search/search.module.js';
 import { AdminModule } from './admin/admin.module.js';
-import { EmailModule } from './email/email.module.js';
 import { MultiLevelCacheModule } from './common/cache/multi-level-cache.module.js';
 import { MetricsModule } from './common/metrics/metrics.module.js';
-import { OtpModule } from './otp/otp.module.js';
 import { SeedModule } from './seed/seed.module.js';
-import { ChatModule } from './chat/chat.module.js';
 import { BullModule } from '@nestjs/bullmq';
 import { ModerationModule } from './moderation/moderation.module.js';
 import { StatsModule } from './stats/stats.module.js';
-import { AnalysisModule } from './analysis/analysis.module.js';
 import { FavoritesModule } from './favorites/favorites.module.js';
 import { SettingsModule } from './settings/settings.module.js';
+import { StorageModule } from './storage/storage.module.js';
+import { TelegramModule } from './telegram/telegram.module.js';
+import { InvoicesModule } from './invoices/invoices.module.js';
+import { AdminAuthModule } from './admin-auth/admin-auth.module.js';
+import { I18nModule, I18nMiddleware } from './common/i18n/index.js';
+import { AppConfigModule } from './app-config/app-config.module.js';
+import { AuditModule } from './audit/audit.module.js';
 import {
   buildNodeRedisConfig,
   buildIoRedisConfig,
 } from './common/redis/redis-connection.factory.js';
+
+import { TelegramThrottlerGuard } from './common/guards/telegram-throttler.guard.js';
 
 @Module({
   imports: [
     // Konfiguratsiya
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [databaseConfig, jwtConfig, appConfig, redisConfig, smtpConfig],
+      load: [databaseConfig, jwtConfig, appConfig, redisConfig, storageConfig],
       envFilePath: '.env',
     }),
 
@@ -58,9 +63,10 @@ import {
         database: configService.get<string>('database.database'),
         autoLoadEntities: true,
         synchronize: configService.get<string>('app.env') === 'development',
-        logging: configService.get<string>('app.env') === 'development'
-          ? ['error', 'warn', 'migration']
-          : false,
+        logging:
+          configService.get<string>('app.env') === 'development'
+            ? ['error', 'warn', 'migration']
+            : false,
         // 500K+ foydalanuvchi uchun optimizatsiya
         extra: {
           max: 50, // Maksimal ulanishlar soni
@@ -109,13 +115,21 @@ import {
       }),
     }),
 
-    // Tezlik cheklash
+    // Tezlik cheklash — ko'p qatlamli DDoS himoyasi
+    // short: Burst himoyasi — 10 so'rov / 10 soniya (1 foydalanuvchi uchun)
+    // medium: Doimiy yuklama — 60 so'rov / 60 soniya (1 foydalanuvchi uchun)
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         throttlers: [
           {
-            ttl: configService.get<number>('THROTTLE_TTL') || 60000,
+            name: 'short',
+            ttl: configService.get<number>('THROTTLE_SHORT_TTL') || 10_000,
+            limit: configService.get<number>('THROTTLE_SHORT_LIMIT') || 10,
+          },
+          {
+            name: 'medium',
+            ttl: configService.get<number>('THROTTLE_TTL') || 60_000,
             limit: configService.get<number>('THROTTLE_LIMIT') || 60,
           },
         ],
@@ -125,8 +139,8 @@ import {
     // Asosiy modullar
     MultiLevelCacheModule,
     MetricsModule,
-    EmailModule,
-    OtpModule,
+    I18nModule,
+    AuditModule,
     AuthModule,
     UsersModule,
     StadiumsModule,
@@ -136,18 +150,29 @@ import {
     SearchModule,
     AdminModule,
     SeedModule,
-    ChatModule,
     ModerationModule,
     StatsModule,
-    AnalysisModule,
     FavoritesModule,
     SettingsModule,
+    StorageModule,
+    TelegramModule,
+    InvoicesModule,
+    AdminAuthModule,
+    AppConfigModule,
   ],
   providers: [
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: TelegramThrottlerGuard,
     },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  /**
+   * I18nMiddleware — barcha so'rovlarda tilni aniqlash.
+   * req.lang property ga yoziladi, Content-Language header qo'yiladi.
+   */
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(I18nMiddleware).forRoutes('*');
+  }
+}

@@ -160,6 +160,7 @@ export class Booking {
   @Column({ unique: true })
   timeSlotId: string;
 
+  @Index('idx_booking_stadium')
   @Column()
   stadiumId: string;
 

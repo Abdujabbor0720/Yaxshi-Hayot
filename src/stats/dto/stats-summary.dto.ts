@@ -16,10 +16,16 @@ class UserStatsDto {
   @ApiProperty({ example: 342, description: 'Hozirda online (WebSocket)' })
   online: number;
 
-  @ApiProperty({ example: 28, description: 'Bugungi yangi ro\'yxatdan o\'tganlar' })
+  @ApiProperty({
+    example: 28,
+    description: "Bugungi yangi ro'yxatdan o'tganlar",
+  })
   todayNew: number;
 
-  @ApiProperty({ example: 2.2, description: 'Online foiz (online/total * 100)' })
+  @ApiProperty({
+    example: 2.2,
+    description: 'Online foiz (online/total * 100)',
+  })
   activePercent: number;
 }
 
@@ -27,10 +33,16 @@ class ChatStatsDto {
   @ApiProperty({ example: 4521, description: 'Bugungi yuborilgan xabarlar' })
   todayMessages: number;
 
-  @ApiProperty({ example: 12, description: 'AI tomonidan flag qilingan xabarlar' })
+  @ApiProperty({
+    example: 12,
+    description: 'AI tomonidan flag qilingan xabarlar',
+  })
   todayFlagged: number;
 
-  @ApiProperty({ example: 3, description: 'Admin ko\'rib chiqishini kutayotgan xabarlar' })
+  @ApiProperty({
+    example: 3,
+    description: "Admin ko'rib chiqishini kutayotgan xabarlar",
+  })
   pendingModeration: number;
 
   @ApiProperty({ example: 89, description: 'Umumiy chat xonalar soni' })
@@ -93,7 +105,7 @@ class ViolationTypeDto {
 class AiModerationDto {
   @ApiProperty({
     type: [ViolationTypeDto],
-    description: 'Eng ko\'p aniqlangan qoidabuzarlik turlari (top 5)',
+    description: "Eng ko'p aniqlangan qoidabuzarlik turlari (top 5)",
   })
   topViolationTypes: ViolationTypeDto[];
 
@@ -103,7 +115,10 @@ class AiModerationDto {
   @ApiProperty({ example: 34, description: 'Bugungi AI tekshiruvlar' })
   todayChecks: number;
 
-  @ApiProperty({ example: 0.82, description: 'O\'rtacha ishonch darajasi (0-1)' })
+  @ApiProperty({
+    example: 0.82,
+    description: "O'rtacha ishonch darajasi (0-1)",
+  })
   averageConfidence: number;
 }
 
@@ -126,6 +141,9 @@ export class StatsSummaryDto {
   @ApiProperty({ type: AiModerationDto })
   aiModeration: AiModerationDto;
 
-  @ApiProperty({ example: '2026-02-25T12:00:00.000Z', description: 'Statistika yaratilgan vaqt' })
+  @ApiProperty({
+    example: '2026-02-25T12:00:00.000Z',
+    description: 'Statistika yaratilgan vaqt',
+  })
   generatedAt: string;
 }

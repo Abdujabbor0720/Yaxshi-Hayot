@@ -31,7 +31,8 @@ export class CommentsController {
   @Auth()
   @ApiOperation({
     summary: 'Stadion uchun izoh qoldirish',
-    description: 'Autentifikatsiya qilingan foydalanuvchi stadion haqida izoh qoldiradi',
+    description:
+      'Autentifikatsiya qilingan foydalanuvchi stadion haqida izoh qoldiradi',
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({ status: 201, description: 'Izoh yaratildi' })
@@ -45,11 +46,11 @@ export class CommentsController {
 
   @Get('stadiums/:stadiumId/comments')
   @ApiOperation({
-    summary: 'Stadion izohlari ro\'yxati',
+    summary: "Stadion izohlari ro'yxati",
     description: 'Stadion uchun yozilgan barcha izohlar (sahifalangan)',
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
-  @ApiResponse({ status: 200, description: 'Izohlar ro\'yxati' })
+  @ApiResponse({ status: 200, description: "Izohlar ro'yxati" })
   async findByStadium(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
     @Query('page') page?: number,
@@ -66,7 +67,7 @@ export class CommentsController {
   @Auth()
   @ApiOperation({
     summary: 'Izohni tahrirlash (faqat muallif)',
-    description: 'Faqat izoh muallifi o\'z izohini tahrirlashi mumkin',
+    description: "Faqat izoh muallifi o'z izohini tahrirlashi mumkin",
   })
   @ApiParam({ name: 'id', description: 'Izoh UUID' })
   @ApiResponse({ status: 200, description: 'Izoh yangilandi' })
@@ -82,14 +83,14 @@ export class CommentsController {
   @Delete('comments/:id')
   @Auth()
   @ApiOperation({
-    summary: 'Izohni o\'chirish (muallif yoki stadion egasi)',
-    description: 'Izoh muallifi yoki stadion egasi izohni o\'chirishi mumkin',
+    summary: "Izohni o'chirish (muallif yoki stadion egasi)",
+    description: "Izoh muallifi yoki stadion egasi izohni o'chirishi mumkin",
   })
   @ApiParam({ name: 'id', description: 'Izoh UUID' })
-  @ApiResponse({ status: 200, description: 'Izoh o\'chirildi' })
+  @ApiResponse({ status: 200, description: "Izoh o'chirildi" })
   @ApiResponse({
     status: 403,
-    description: 'Faqat muallif yoki stadion egasi o\'chirishi mumkin',
+    description: "Faqat muallif yoki stadion egasi o'chirishi mumkin",
   })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

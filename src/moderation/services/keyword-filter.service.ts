@@ -81,10 +81,26 @@ export class KeywordFilterService implements OnModuleInit {
   // LEET SPEAK MAPPING
   // ================================================================
   private readonly leetMap: Record<string, string> = {
-    '0': 'o', '1': 'i', '3': 'e', '4': 'a', '5': 's',
-    '7': 't', '8': 'b', '@': 'a', '$': 's', '!': 'i',
-    '+': 't', '|': 'l', '(': 'c', ')': 'o', '9': 'g',
-    '2': 'z', '6': 'g', '#': 'h', '&': 'and', '%': 'x',
+    '0': 'o',
+    '1': 'i',
+    '3': 'e',
+    '4': 'a',
+    '5': 's',
+    '7': 't',
+    '8': 'b',
+    '@': 'a',
+    $: 's',
+    '!': 'i',
+    '+': 't',
+    '|': 'l',
+    '(': 'c',
+    ')': 'o',
+    '9': 'g',
+    '2': 'z',
+    '6': 'g',
+    '#': 'h',
+    '&': 'and',
+    '%': 'x',
   };
 
   // ================================================================
@@ -105,9 +121,9 @@ export class KeywordFilterService implements OnModuleInit {
     this.initializePatterns();
     this.logger.log(
       `✅ Enhanced Keyword Filter ishga tushdi | ` +
-      `Bloom: ${(this.BLOOM_SIZE / 8 / 1024).toFixed(0)}KB, ` +
-      `N-gram Bloom: ${(this.NGRAM_BLOOM_SIZE / 8 / 1024).toFixed(0)}KB, ` +
-      `Patterns: ${this.patterns.size} kategoriya`,
+        `Bloom: ${(this.BLOOM_SIZE / 8 / 1024).toFixed(0)}KB, ` +
+        `N-gram Bloom: ${(this.NGRAM_BLOOM_SIZE / 8 / 1024).toFixed(0)}KB, ` +
+        `Patterns: ${this.patterns.size} kategoriya`,
     );
   }
 
@@ -128,7 +144,12 @@ export class KeywordFilterService implements OnModuleInit {
    */
   check(text: string): KeywordFilterResult {
     if (!text || text.trim().length < 2) {
-      return { suspicious: false, matchedCategory: null, matchedPattern: null, score: 0 };
+      return {
+        suspicious: false,
+        matchedCategory: null,
+        matchedPattern: null,
+        score: 0,
+      };
     }
 
     const normalized = this.normalize(text);
@@ -140,7 +161,7 @@ export class KeywordFilterService implements OnModuleInit {
     // ============================================================
     // STAGE 1: Bloom Filter — O(1) word-level lookup
     // ============================================================
-    const words = normalized.split(/\s+/).filter(w => w.length >= 3);
+    const words = normalized.split(/\s+/).filter((w) => w.length >= 3);
     let bloomHits = 0;
 
     for (const word of words) {
@@ -215,7 +236,12 @@ export class KeywordFilterService implements OnModuleInit {
         }
       }
     }
-    return { suspicious: false, matchedCategory: null, matchedPattern: null, score: 0 };
+    return {
+      suspicious: false,
+      matchedCategory: null,
+      matchedPattern: null,
+      score: 0,
+    };
   }
 
   // ================================================================
@@ -232,8 +258,11 @@ export class KeywordFilterService implements OnModuleInit {
 
     // 1. CAPS ratio — ko'p BOSH HARF → agressiv/spam
     if (originalText.length > 10) {
-      const upperCount = (originalText.match(/[A-Z\u0410-\u042F\u0401]/g) || []).length;
-      const letterCount = (originalText.match(/[a-zA-Z\u0410-\u044F\u0401\u0451]/g) || []).length;
+      const upperCount = (originalText.match(/[A-Z\u0410-\u042F\u0401]/g) || [])
+        .length;
+      const letterCount = (
+        originalText.match(/[a-zA-Z\u0410-\u044F\u0401\u0451]/g) || []
+      ).length;
       if (letterCount > 5 && upperCount / letterCount > 0.7) {
         score += this.CAPS_SCORE;
         category = 'spam';
@@ -262,7 +291,9 @@ export class KeywordFilterService implements OnModuleInit {
     }
 
     // 4. Telegram/WhatsApp/short URL links
-    const shortUrlMatches = lowerText.match(/(t\.me|wa\.me|bit\.ly|tinyurl\.com|goo\.gl|is\.gd)/g) || [];
+    const shortUrlMatches =
+      lowerText.match(/(t\.me|wa\.me|bit\.ly|tinyurl\.com|goo\.gl|is\.gd)/g) ||
+      [];
     if (shortUrlMatches.length >= 1) {
       score += this.URL_SPAM_SCORE;
       if (!category) {
@@ -273,7 +304,9 @@ export class KeywordFilterService implements OnModuleInit {
 
     // 5. Excessive special chars — obfuscation urinishi
     if (originalText.length > 10) {
-      const specialCount = (originalText.match(/[^\w\s\u0400-\u04FF.,!?'"()\-]/g) || []).length;
+      const specialCount = (
+        originalText.match(/[^\w\s\u0400-\u04FF.,!?'"()-]/g) || []
+      ).length;
       if (specialCount / originalText.length > 0.3) {
         score += this.EXCESSIVE_SPECIAL_CHARS_SCORE;
       }
@@ -308,7 +341,7 @@ export class KeywordFilterService implements OnModuleInit {
       }
     }
 
-    const totalNgrams = Math.max(1, (cleaned.length - 1) + (cleaned.length - 2));
+    const totalNgrams = Math.max(1, cleaned.length - 1 + (cleaned.length - 2));
     const hitRatio = hits / totalNgrams;
 
     return hitRatio > 0.05 ? Math.min(hits, 5) : 0;
@@ -333,14 +366,17 @@ export class KeywordFilterService implements OnModuleInit {
     // Leet speak mapping
     result = result
       .split('')
-      .map(ch => this.leetMap[ch] || ch)
+      .map((ch) => this.leetMap[ch] || ch)
       .join('');
 
     // Takroriy harflarni qisqartirish (3+ → 2)
     result = result.replace(/(.)\1{2,}/g, '$1$1');
 
     // Harflar orasidagi nuqta, tire, pastki chiziq
-    result = result.replace(/(?<=[a-z\u0400-\u04FF])[.\-_*~]+(?=[a-z\u0400-\u04FF])/g, '');
+    result = result.replace(
+      /(?<=[a-z\u0400-\u04FF])[.\-_*~]+(?=[a-z\u0400-\u04FF])/g,
+      '',
+    );
 
     // Homoglyph normalization
     result = this.normalizeHomoglyphs(result);
@@ -350,9 +386,15 @@ export class KeywordFilterService implements OnModuleInit {
 
   private normalizeHomoglyphs(text: string): string {
     const homoglyphs: Record<string, string> = {
-      '\u0430': 'a', '\u0435': 'e', '\u043E': 'o',
-      '\u0440': 'p', '\u0441': 'c', '\u0443': 'y',
-      '\u0445': 'x', '\u042C': "'", '\u044C': "'",
+      '\u0430': 'a',
+      '\u0435': 'e',
+      '\u043E': 'o',
+      '\u0440': 'p',
+      '\u0441': 'c',
+      '\u0443': 'y',
+      '\u0445': 'x',
+      '\u042C': "'",
+      '\u044C': "'",
     };
 
     let result = text;
@@ -365,14 +407,37 @@ export class KeywordFilterService implements OnModuleInit {
   private simpleStem(word: string): string {
     if (word.length < 5) return word;
 
-    const enSuffixes = ['ing', 'ed', 'er', 'ers', 'est', 'ly', 'tion', 'ness', 'ment', 'able', 'ible', 'ful'];
+    const enSuffixes = [
+      'ing',
+      'ed',
+      'er',
+      'ers',
+      'est',
+      'ly',
+      'tion',
+      'ness',
+      'ment',
+      'able',
+      'ible',
+      'ful',
+    ];
     for (const suffix of enSuffixes) {
       if (word.endsWith(suffix) && word.length - suffix.length >= 3) {
         return word.slice(0, -suffix.length);
       }
     }
 
-    const uzSuffixes = ['lar', 'ning', 'dan', 'ga', 'ni', 'da', 'dagi', 'lik', 'chi'];
+    const uzSuffixes = [
+      'lar',
+      'ning',
+      'dan',
+      'ga',
+      'ni',
+      'da',
+      'dagi',
+      'lik',
+      'chi',
+    ];
     for (const suffix of uzSuffixes) {
       if (word.endsWith(suffix) && word.length - suffix.length >= 3) {
         return word.slice(0, -suffix.length);
@@ -401,16 +466,16 @@ export class KeywordFilterService implements OnModuleInit {
   private bloomInsert(word: string): void {
     for (let i = 0; i < this.BLOOM_HASHES; i++) {
       const hash = this.bloomHash(word, i);
-      const arrayIndex = (hash >>> 5);
+      const arrayIndex = hash >>> 5;
       const bitIndex = hash & 31;
-      this.bloomFilter[arrayIndex] |= (1 << bitIndex);
+      this.bloomFilter[arrayIndex] |= 1 << bitIndex;
     }
   }
 
   private bloomLookup(word: string): boolean {
     for (let i = 0; i < this.BLOOM_HASHES; i++) {
       const hash = this.bloomHash(word, i);
-      const arrayIndex = (hash >>> 5);
+      const arrayIndex = hash >>> 5;
       const bitIndex = hash & 31;
       if ((this.bloomFilter[arrayIndex] & (1 << bitIndex)) === 0) {
         return false;
@@ -433,7 +498,9 @@ export class KeywordFilterService implements OnModuleInit {
   // ================================================================
 
   private initializeNgramBloomFilter(): void {
-    this.ngramBloomFilter = new Uint32Array(Math.ceil(this.NGRAM_BLOOM_SIZE / 32));
+    this.ngramBloomFilter = new Uint32Array(
+      Math.ceil(this.NGRAM_BLOOM_SIZE / 32),
+    );
 
     for (const word of BLOOM_SEED_WORDS) {
       for (let i = 0; i <= word.length - 2; i++) {
@@ -448,16 +515,16 @@ export class KeywordFilterService implements OnModuleInit {
   private ngramBloomInsert(ngram: string): void {
     for (let i = 0; i < this.BLOOM_HASHES; i++) {
       const hash = this.ngramBloomHash(ngram, i);
-      const arrayIndex = (hash >>> 5);
+      const arrayIndex = hash >>> 5;
       const bitIndex = hash & 31;
-      this.ngramBloomFilter[arrayIndex] |= (1 << bitIndex);
+      this.ngramBloomFilter[arrayIndex] |= 1 << bitIndex;
     }
   }
 
   private ngramBloomLookup(ngram: string): boolean {
     for (let i = 0; i < this.BLOOM_HASHES; i++) {
       const hash = this.ngramBloomHash(ngram, i);
-      const arrayIndex = (hash >>> 5);
+      const arrayIndex = hash >>> 5;
       const bitIndex = hash & 31;
       if ((this.ngramBloomFilter[arrayIndex] & (1 << bitIndex)) === 0) {
         return false;
@@ -561,44 +628,232 @@ export class KeywordFilterService implements OnModuleInit {
 // ================================================================
 const BLOOM_SEED_WORDS: string[] = [
   // INSULT
-  'ahmoq', 'tentak', 'jinni', 'nodon', 'ovsar', 'beadab', 'yirtqich', 'hayvon',
-  'esak', 'shilqim', 'tuban', 'razil', 'pastkash', 'yaramas', 'yaramagan',
-  'axlaqsiz', 'uyatsiz', 'betamiz', 'surbet', 'kaltafahm', 'johil',
-  'idiot', 'moron', 'stupid', 'dumb', 'loser', 'pathetic', 'worthless', 'trash',
-  'retard', 'cretin', 'imbecile', 'fool', 'dimwit', 'halfwit', 'nitwit', 'buffoon',
-  'scum', 'vermin', 'scumbag', 'lowlife', 'dirtbag', 'degenerate',
-  'дурак', 'идиот', 'тупой', 'дебил', 'кретин', 'урод', 'мразь', 'тварь',
-  'скотина', 'ублюдок', 'придурок', 'даун', 'лох', 'чмо', 'тупица', 'олух',
-  'баран', 'козел', 'свинья', 'собака',
+  'ahmoq',
+  'tentak',
+  'jinni',
+  'nodon',
+  'ovsar',
+  'beadab',
+  'yirtqich',
+  'hayvon',
+  'esak',
+  'shilqim',
+  'tuban',
+  'razil',
+  'pastkash',
+  'yaramas',
+  'yaramagan',
+  'axlaqsiz',
+  'uyatsiz',
+  'betamiz',
+  'surbet',
+  'kaltafahm',
+  'johil',
+  'idiot',
+  'moron',
+  'stupid',
+  'dumb',
+  'loser',
+  'pathetic',
+  'worthless',
+  'trash',
+  'retard',
+  'cretin',
+  'imbecile',
+  'fool',
+  'dimwit',
+  'halfwit',
+  'nitwit',
+  'buffoon',
+  'scum',
+  'vermin',
+  'scumbag',
+  'lowlife',
+  'dirtbag',
+  'degenerate',
+  'дурак',
+  'идиот',
+  'тупой',
+  'дебил',
+  'кретин',
+  'урод',
+  'мразь',
+  'тварь',
+  'скотина',
+  'ублюдок',
+  'придурок',
+  'даун',
+  'лох',
+  'чмо',
+  'тупица',
+  'олух',
+  'баран',
+  'козел',
+  'свинья',
+  'собака',
   // PROFANITY
-  'fuck', 'shit', 'bitch', 'asshole', 'bastard', 'dick', 'cock', 'pussy',
-  'cunt', 'whore', 'stfu', 'gtfo', 'motherfuck', 'bullshit', 'horseshit',
-  'dipshit', 'slut', 'hoe', 'skank', 'twat', 'prick', 'wanker', 'tosser',
-  'bollocks', 'fucker', 'fucking', 'shitty', 'bitchy', 'asswipe',
-  'бля', 'блять', 'сука', 'хуй', 'пизда', 'ебать', 'нахуй', 'ёб',
-  'залупа', 'мудак', 'ебан', 'хуес', 'пиздец', 'шлюха', 'хер',
-  'говно', 'жопа', 'срать', 'засранец', 'дерьмо', 'блядь',
-  'sik', 'sikin', 'sikay', 'sikish', 'siqqim', 'siktirgit',
-  'kotak', 'amingni', 'amingga', 'qanjiqa', 'fahsha', 'fohisha',
-  'jalab', 'lat', 'latcha',
+  'fuck',
+  'shit',
+  'bitch',
+  'asshole',
+  'bastard',
+  'dick',
+  'cock',
+  'pussy',
+  'cunt',
+  'whore',
+  'stfu',
+  'gtfo',
+  'motherfuck',
+  'bullshit',
+  'horseshit',
+  'dipshit',
+  'slut',
+  'hoe',
+  'skank',
+  'twat',
+  'prick',
+  'wanker',
+  'tosser',
+  'bollocks',
+  'fucker',
+  'fucking',
+  'shitty',
+  'bitchy',
+  'asswipe',
+  'бля',
+  'блять',
+  'сука',
+  'хуй',
+  'пизда',
+  'ебать',
+  'нахуй',
+  'ёб',
+  'залупа',
+  'мудак',
+  'ебан',
+  'хуес',
+  'пиздец',
+  'шлюха',
+  'хер',
+  'говно',
+  'жопа',
+  'срать',
+  'засранец',
+  'дерьмо',
+  'блядь',
+  'sik',
+  'sikin',
+  'sikay',
+  'sikish',
+  'siqqim',
+  'siktirgit',
+  'kotak',
+  'amingni',
+  'amingga',
+  'qanjiqa',
+  'fahsha',
+  'fohisha',
+  'jalab',
+  'lat',
+  'latcha',
   // THREAT
-  'kill', 'murder', 'shoot', 'stab', 'burn', 'strangle', 'choke',
-  'destroy', 'eliminate', 'slaughter', 'execute', 'assassinate',
-  'убью', 'зарежу', 'прибью', 'урою', 'закопаю', 'сожгу', 'задушу',
-  'грохну', 'пристрелю', 'порежу', 'удавлю', 'размажу', 'уничтожу',
-  'oldiraman', 'kaltakla', 'pichoqla', 'chopaman', 'soyaman',
+  'kill',
+  'murder',
+  'shoot',
+  'stab',
+  'burn',
+  'strangle',
+  'choke',
+  'destroy',
+  'eliminate',
+  'slaughter',
+  'execute',
+  'assassinate',
+  'убью',
+  'зарежу',
+  'прибью',
+  'урою',
+  'закопаю',
+  'сожгу',
+  'задушу',
+  'грохну',
+  'пристрелю',
+  'порежу',
+  'удавлю',
+  'размажу',
+  'уничтожу',
+  'oldiraman',
+  'kaltakla',
+  'pichoqla',
+  'chopaman',
+  'soyaman',
   // HATE SPEECH
-  'nigger', 'nigga', 'faggot', 'fag', 'tranny', 'kike', 'chink',
-  'gook', 'spic', 'wetback', 'nazi', 'hitler',
-  'чурка', 'хач', 'чурбан', 'нигер', 'жид', 'нацист', 'хохол', 'chorva',
+  'nigger',
+  'nigga',
+  'faggot',
+  'fag',
+  'tranny',
+  'kike',
+  'chink',
+  'gook',
+  'spic',
+  'wetback',
+  'nazi',
+  'hitler',
+  'чурка',
+  'хач',
+  'чурбан',
+  'нигер',
+  'жид',
+  'нацист',
+  'хохол',
+  'chorva',
   // SPAM
-  'bitcoin', 'crypto', 'btc', 'invest', 'forex', 'mlm',
-  'casino', 'bet365', '1xbet', 'mostbet', 'pinup', 'jackpot', 'bukmeyer',
-  'sotaman', 'arzon', 'chegirma', 'aksiya', 'bepul', 'bonus',
+  'bitcoin',
+  'crypto',
+  'btc',
+  'invest',
+  'forex',
+  'mlm',
+  'casino',
+  'bet365',
+  '1xbet',
+  'mostbet',
+  'pinup',
+  'jackpot',
+  'bukmeyer',
+  'sotaman',
+  'arzon',
+  'chegirma',
+  'aksiya',
+  'bepul',
+  'bonus',
   // SECURITY
-  'password', 'parol', 'cvv', 'phishing', 'verify', 'confirm',
+  'password',
+  'parol',
+  'cvv',
+  'phishing',
+  'verify',
+  'confirm',
   // LEET/OBFUSCATED
-  'fck', 'fuk', 'fuc', 'sht', 'btch', 'a55', 'azz', 'b1tch',
-  'c0ck', 'd1ck', 'ph4g', 'f4g', 'h0e', 'wh0re', 'pr1ck',
-  'sh1t', 'b4stard', 'n1gger', 'n1gga',
+  'fck',
+  'fuk',
+  'fuc',
+  'sht',
+  'btch',
+  'a55',
+  'azz',
+  'b1tch',
+  'c0ck',
+  'd1ck',
+  'ph4g',
+  'f4g',
+  'h0e',
+  'wh0re',
+  'pr1ck',
+  'sh1t',
+  'b4stard',
+  'n1gger',
+  'n1gga',
 ];

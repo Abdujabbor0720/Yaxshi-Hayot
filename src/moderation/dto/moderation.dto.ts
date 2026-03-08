@@ -2,7 +2,17 @@
  * MODERATION DTOs — Admin moderatsiya so'rovlari uchun
  */
 
-import { IsOptional, IsString, IsEnum, IsInt, Min, Max, MinLength, MaxLength, IsDateString } from 'class-validator';
+import {
+  IsOptional,
+  IsString,
+  IsEnum,
+  IsInt,
+  Min,
+  Max,
+  MinLength,
+  MaxLength,
+  IsDateString,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ModerationStatus } from '../entities/moderation-log.entity.js';
@@ -11,7 +21,7 @@ import { ModerationStatus } from '../entities/moderation-log.entity.js';
 export class GetModerationLogsDto {
   @ApiPropertyOptional({
     enum: ModerationStatus,
-    description: 'Holat bo\'yicha filtrlash',
+    description: "Holat bo'yicha filtrlash",
   })
   @IsOptional()
   @IsEnum(ModerationStatus)
@@ -41,7 +51,7 @@ export class GetModerationLogsDto {
 export class ApproveModerationDto {
   @ApiPropertyOptional({
     description: 'Admin izohi (ixtiyoriy)',
-    example: 'AI to\'g\'ri aniqlagan, ogohlantirish yuborildi',
+    example: "AI to'g'ri aniqlagan, ogohlantirish yuborildi",
   })
   @IsOptional()
   @IsString()
@@ -53,7 +63,8 @@ export class ApproveModerationDto {
 export class EditApproveModerationDto {
   @ApiProperty({
     description: 'Admin tomonidan tahrirlangan ogohlantirish matni',
-    example: 'Iltimos, boshqa foydalanuvchilarga hurmat bilan munosabatda bo\'ling.',
+    example:
+      "Iltimos, boshqa foydalanuvchilarga hurmat bilan munosabatda bo'ling.",
     minLength: 5,
     maxLength: 1000,
   })
@@ -87,7 +98,7 @@ export class RejectModerationDto {
 /** Deep Audit (TIER 2) so'rovi DTO */
 export class DeepAuditDto {
   @ApiPropertyOptional({
-    description: 'Qo\'shimcha kontekst — AI tahlili uchun',
+    description: "Qo'shimcha kontekst — AI tahlili uchun",
     example: 'Bu foydalanuvchi avval ham 3 marta ogohlantirilgan',
     maxLength: 1000,
   })

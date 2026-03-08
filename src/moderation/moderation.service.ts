@@ -29,13 +29,18 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Repository } from 'typeorm';
 import type { Queue } from 'bullmq';
-import { ModerationLog, ModerationStatus } from './entities/moderation-log.entity.js';
-import { ConnectionManager } from '../chat/services/connection-manager.service.js';
+import {
+  ModerationLog,
+  ModerationStatus,
+} from './entities/moderation-log.entity.js';
 import {
   MODERATION_QUEUE_NAME,
   DEEP_AUDIT_QUEUE_NAME,
 } from './services/moderation.processor.js';
-import type { ModerationJobData, DeepAuditJobData } from './services/moderation.processor.js';
+import type {
+  ModerationJobData,
+  DeepAuditJobData,
+} from './services/moderation.processor.js';
 import { KeywordFilterService } from './services/keyword-filter.service.js';
 import { GeminiModerationService } from './services/gemini-moderation.service.js';
 import type { DeepAuditResult } from './services/gemini-moderation.service.js';
@@ -53,7 +58,6 @@ export class ModerationService {
     private readonly moderationQueue: Queue<ModerationJobData>,
     @InjectQueue(DEEP_AUDIT_QUEUE_NAME)
     private readonly deepAuditQueue: Queue<DeepAuditJobData>,
-    private readonly connectionManager: ConnectionManager,
     private readonly keywordFilter: KeywordFilterService,
     private readonly geminiService: GeminiModerationService,
     private readonly metrics: MetricsService,
@@ -100,7 +104,7 @@ export class ModerationService {
       // ============================================================
       this.logger.debug(
         `🔍 Filter: SUSPICIOUS msg=${data.messageId.slice(0, 8)}... ` +
-        `category=${filterResult.matchedCategory} pattern="${filterResult.matchedPattern}"`,
+          `category=${filterResult.matchedCategory} pattern="${filterResult.matchedPattern}"`,
       );
 
       await this.moderationQueue.add('moderate', data, {
@@ -123,9 +127,7 @@ export class ModerationService {
       );
     } catch (error: any) {
       // Navbat xatoligi moderatsiya xabarini to'xtata OLMAYDI
-      this.logger.error(
-        `❌ Navbatga qo'shishda xatolik: ${error.message}`,
-      );
+      this.logger.error(`❌ Navbatga qo'shishda xatolik: ${error.message}`);
     }
   }
 
@@ -186,9 +188,10 @@ export class ModerationService {
 
     // Compound cursor: "createdAt|id" formatida
     const lastItem = data[data.length - 1];
-    const nextCursor = hasMore && lastItem
-      ? `${lastItem.createdAt.toISOString()}|${lastItem.id}`
-      : null;
+    const nextCursor =
+      hasMore && lastItem
+        ? `${lastItem.createdAt.toISOString()}|${lastItem.id}`
+        : null;
 
     return { data, hasMore, nextCursor };
   }
@@ -300,7 +303,7 @@ export class ModerationService {
 
     this.logger.log(
       `✅ APPROVED: moderation=${moderationId.slice(0, 8)}... ` +
-      `admin=${adminId.slice(0, 8)}...`,
+        `admin=${adminId.slice(0, 8)}...`,
     );
 
     return saved;
@@ -326,7 +329,7 @@ export class ModerationService {
   ): Promise<ModerationLog> {
     if (!editedWarning || editedWarning.trim().length < 5) {
       throw new BadRequestException(
-        'Tahrirlangan ogohlantirish matni kamida 5 belgi bo\'lishi kerak',
+        "Tahrirlangan ogohlantirish matni kamida 5 belgi bo'lishi kerak",
       );
     }
 
@@ -355,7 +358,7 @@ export class ModerationService {
 
     this.logger.log(
       `📝 EDITED: moderation=${moderationId.slice(0, 8)}... ` +
-      `admin=${adminId.slice(0, 8)}...`,
+        `admin=${adminId.slice(0, 8)}...`,
     );
 
     return saved;
@@ -388,7 +391,7 @@ export class ModerationService {
 
     this.logger.log(
       `❌ REJECTED: moderation=${moderationId.slice(0, 8)}... ` +
-      `admin=${adminId.slice(0, 8)}...`,
+        `admin=${adminId.slice(0, 8)}...`,
     );
 
     return saved;
@@ -415,7 +418,9 @@ export class ModerationService {
     });
 
     if (!log) {
-      throw new NotFoundException(`Moderatsiya log'i topilmadi: ${moderationId}`);
+      throw new NotFoundException(
+        `Moderatsiya log'i topilmadi: ${moderationId}`,
+      );
     }
 
     const auditResult = await this.geminiService.deepAudit(
@@ -425,7 +430,7 @@ export class ModerationService {
 
     this.logger.log(
       `🔬 DEEP AUDIT: moderation=${moderationId.slice(0, 8)}... ` +
-      `model=${auditResult.modelUsed} severity=${auditResult.severityLevel}`,
+        `model=${auditResult.modelUsed} severity=${auditResult.severityLevel}`,
     );
 
     return {
@@ -453,22 +458,28 @@ export class ModerationService {
     });
 
     if (!log) {
-      throw new NotFoundException(`Moderatsiya log'i topilmadi: ${moderationId}`);
+      throw new NotFoundException(
+        `Moderatsiya log'i topilmadi: ${moderationId}`,
+      );
     }
 
-    const job = await this.deepAuditQueue.add('deep-audit', {
-      moderationId,
-      text: log.originalText,
-      context,
-      requestedBy,
-    }, {
-      attempts: 2,
-      backoff: { type: 'exponential', delay: 5_000 },
-    });
+    const job = await this.deepAuditQueue.add(
+      'deep-audit',
+      {
+        moderationId,
+        text: log.originalText,
+        context,
+        requestedBy,
+      },
+      {
+        attempts: 2,
+        backoff: { type: 'exponential', delay: 5_000 },
+      },
+    );
 
     this.logger.log(
       `📤 Deep Audit navbatga qo'shildi: moderation=${moderationId.slice(0, 8)}... ` +
-      `jobId=${job.id}`,
+        `jobId=${job.id}`,
     );
 
     return { queued: true, jobId: job.id ?? moderationId };
@@ -499,7 +510,9 @@ export class ModerationService {
     });
 
     if (!log) {
-      throw new NotFoundException(`Moderatsiya log'i topilmadi: ${moderationId}`);
+      throw new NotFoundException(
+        `Moderatsiya log'i topilmadi: ${moderationId}`,
+      );
     }
 
     if (log.status !== ModerationStatus.PENDING) {
@@ -512,25 +525,12 @@ export class ModerationService {
   }
 
   /**
-   * Foydalanuvchiga WebSocket orqali ogohlantirish yuborish.
+   * Foydalanuvchiga ogohlantirish yuborish (logged only).
+   * WebSocket transport olib tashlangan — kelajakda push notification qo'shilishi mumkin.
    */
   private sendWarningToUser(userId: string, data: unknown): void {
-    if (this.connectionManager.isOnline(userId)) {
-      this.connectionManager.sendToUser(userId, 'moderation_warning', data);
-      this.logger.debug(`📨 Ogohlantirish yuborildi: user=${userId.slice(0, 8)}...`);
-    } else {
-      /**
-       * Foydalanuvchi offline — ogohlantirish yetkazilMAYDI.
-       * Bu dizayn bo'yicha to'g'ri: moderatsiya ogohlantirishlari
-       * real-time xabarnoma sifatida ishlaydi.
-       *
-       * Kelajakda: Agar offline foydalanuvchilarga ham yetkazish kerak bo'lsa,
-       * alohida notification_queue yoki push_notifications tizimi qo'shilishi mumkin.
-       */
-      this.logger.debug(
-        `📭 Foydalanuvchi offline: user=${userId.slice(0, 8)}... ` +
-        `(ogohlantirish yetkazilmadi)`,
-      );
-    }
+    this.logger.log(
+      `📨 Ogohlantirish (user=${userId.slice(0, 8)}...): ${JSON.stringify(data).slice(0, 120)}`,
+    );
   }
 }

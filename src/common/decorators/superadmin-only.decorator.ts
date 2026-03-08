@@ -26,7 +26,11 @@ export function SuperadminOnly() {
   return applyDecorators(
     UseGuards(JwtAuthGuard, SuperadminGuard, IpWhitelistGuard),
     ApiBearerAuth('access-token'),
-    ApiUnauthorizedResponse({ description: 'JWT token noto\'g\'ri yoki muddati o\'tgan' }),
-    ApiForbiddenResponse({ description: 'Faqat Superadmin uchun / IP ruxsat etilmagan' }),
+    ApiUnauthorizedResponse({
+      description: "JWT token noto'g'ri yoki muddati o'tgan",
+    }),
+    ApiForbiddenResponse({
+      description: 'Faqat Superadmin uchun / IP ruxsat etilmagan',
+    }),
   );
 }

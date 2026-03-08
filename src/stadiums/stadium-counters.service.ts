@@ -19,12 +19,7 @@
  * └─────────────────────────────────────────────────────────────────┘
  */
 
-import {
-  Injectable,
-  Inject,
-  Logger,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Inject, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -36,7 +31,8 @@ import { Stadium } from '../stadiums/entities/stadium.entity.js';
 const counterKey = (stadiumId: string) => `stadium:${stadiumId}:counters`;
 
 /** Redis HyperLogLog — unique ko'rishlar (all-time) */
-const uniqueViewsKey = (stadiumId: string) => `stadium:${stadiumId}:views:unique`;
+const uniqueViewsKey = (stadiumId: string) =>
+  `stadium:${stadiumId}:views:unique`;
 
 /** Redis HyperLogLog — bugungi unique ko'rishlar */
 const dailyUniqueViewsKey = (stadiumId: string, date: string) =>
@@ -61,7 +57,7 @@ export class StadiumCountersService implements OnModuleInit {
     this._redisClient = this.getRedisClient();
     this.logger.log(
       `✅ Stadium Counters ishga tushdi (HyperLogLog + HINCRBY)` +
-      (this._redisClient ? ' — Redis: ✅' : ' — Redis: ❌ fallback'),
+        (this._redisClient ? ' — Redis: ✅' : ' — Redis: ❌ fallback'),
     );
   }
 
@@ -79,10 +75,7 @@ export class StadiumCountersService implements OnModuleInit {
    * @param stadiumId — Stadion UUID
    * @param viewerIdentifier — userId yoki IP (unique identification)
    */
-  async trackView(
-    stadiumId: string,
-    viewerIdentifier: string,
-  ): Promise<void> {
+  async trackView(stadiumId: string, viewerIdentifier: string): Promise<void> {
     const client = this._redisClient;
     if (!client) return;
 
@@ -99,10 +92,9 @@ export class StadiumCountersService implements OnModuleInit {
         await pipeline.exec();
 
         // Daily key — 48 soatdan keyin o'chadi
-        await client.expire(
-          dailyUniqueViewsKey(stadiumId, today),
-          48 * 3600,
-        ).catch(() => {});
+        await client
+          .expire(dailyUniqueViewsKey(stadiumId, today), 48 * 3600)
+          .catch(() => {});
       }
     } catch (error: any) {
       this.logger.warn(`Redis trackView xatosi: ${error.message}`);
@@ -219,7 +211,9 @@ export class StadiumCountersService implements OnModuleInit {
       const dirtyIds = await client.sMembers(DIRTY_SET_KEY);
       if (!dirtyIds || dirtyIds.length === 0) return;
 
-      this.logger.log(`📊 Counters sync: ${dirtyIds.length} stadion(lar) yangilanmoqda`);
+      this.logger.log(
+        `📊 Counters sync: ${dirtyIds.length} stadion(lar) yangilanmoqda`,
+      );
 
       // 2. Har biri uchun counter'larni olish va DB ga yozish
       let synced = 0;
@@ -239,13 +233,16 @@ export class StadiumCountersService implements OnModuleInit {
             .update(Stadium)
             .set({
               viewsCount: viewsTotal,
-              uniqueViewsCount: typeof uniqueViews === 'number' ? uniqueViews : 0,
+              uniqueViewsCount:
+                typeof uniqueViews === 'number' ? uniqueViews : 0,
               callsCount: callsTotal,
             })
             .where('id = :id', { id: stadiumId })
             .execute()
             .catch((err: any) => {
-              this.logger.warn(`Counter DB sync xatosi (${stadiumId}): ${err.message}`);
+              this.logger.warn(
+                `Counter DB sync xatosi (${stadiumId}): ${err.message}`,
+              );
             });
 
           synced++;
@@ -258,7 +255,9 @@ export class StadiumCountersService implements OnModuleInit {
       await client.del(DIRTY_SET_KEY).catch(() => {});
 
       if (synced > 0) {
-        this.logger.log(`✅ Counters sync tugadi: ${synced}/${dirtyIds.length} stadion yangilandi`);
+        this.logger.log(
+          `✅ Counters sync tugadi: ${synced}/${dirtyIds.length} stadion yangilandi`,
+        );
       }
     } catch (error: any) {
       this.logger.error(`❌ Counters sync xatosi: ${error.message}`);

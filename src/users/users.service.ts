@@ -119,7 +119,9 @@ export class UsersService {
     };
 
     // Natijani keshlash
-    try { await this.cacheManager.set(cacheKey, publicProfile, 120000); } catch {}
+    try {
+      await this.cacheManager.set(cacheKey, publicProfile, 120000);
+    } catch {}
     return publicProfile;
   }
 
@@ -161,7 +163,10 @@ export class UsersService {
       username: normalizedUsername,
     });
 
-    return { username: normalizedUsername, message: 'Username muvaffaqiyatli yangilandi' };
+    return {
+      username: normalizedUsername,
+      message: 'Username muvaffaqiyatli yangilandi',
+    };
   }
 
   async checkUsernameAvailability(username: string) {
@@ -173,12 +178,19 @@ export class UsersService {
 
     // Formatni tekshirish
     const usernameRegex = /^[a-z][a-z0-9_]*[a-z0-9]$/;
-    if (!usernameRegex.test(normalized) || normalized.length < 5 || normalized.length > 32) {
-      return { available: false, message: 'Username formati noto\'g\'ri' };
+    if (
+      !usernameRegex.test(normalized) ||
+      normalized.length < 5 ||
+      normalized.length > 32
+    ) {
+      return { available: false, message: "Username formati noto'g'ri" };
     }
 
     if (normalized.includes('__')) {
-      return { available: false, message: 'Username ketma-ket pastki chiziq bo\'lishi mumkin emas' };
+      return {
+        available: false,
+        message: "Username ketma-ket pastki chiziq bo'lishi mumkin emas",
+      };
     }
 
     const existing = await this.userRepository.findOne({
@@ -187,7 +199,9 @@ export class UsersService {
 
     return {
       available: !existing,
-      message: existing ? 'Username allaqachon band' : 'Username mavjud (bo\'sh)',
+      message: existing
+        ? 'Username allaqachon band'
+        : "Username mavjud (bo'sh)",
     };
   }
 
@@ -229,7 +243,6 @@ export class UsersService {
       email: user.email,
       phone: user.phone,
       role: user.role,
-      isEmailVerified: user.isEmailVerified,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
       stadiums: user.stadiums?.filter((s) => s.isActive),

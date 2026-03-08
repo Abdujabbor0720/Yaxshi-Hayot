@@ -66,7 +66,7 @@ export class MetricsAuthGuard implements CanActivate {
     if (!apiKey) {
       this.logger.warn(
         'METRICS_API_KEY .env da belgilanmagan — /metrics himoyasiz. ' +
-        'Production uchun METRICS_API_KEY=... qo\'shing.',
+          "Production uchun METRICS_API_KEY=... qo'shing.",
       );
       return true;
     }

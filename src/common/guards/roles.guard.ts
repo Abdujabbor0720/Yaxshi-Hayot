@@ -35,7 +35,7 @@ export class RolesGuard implements CanActivate {
     const hasRole = requiredRoles.includes(user.role);
     if (!hasRole) {
       throw new ForbiddenException(
-        'Sizda bu amalni bajarish uchun yetarli huquq yo\'q',
+        "Sizda bu amalni bajarish uchun yetarli huquq yo'q",
       );
     }
 

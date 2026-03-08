@@ -208,7 +208,7 @@ export class CircuitBreakerService {
       case CircuitState.DEGRADED: {
         this.degradedRequestCount++;
         // Har 3-chi so'rov o'tkaziladi
-        return (this.degradedRequestCount % this.DEGRADED_PASS_RATE) === 0;
+        return this.degradedRequestCount % this.DEGRADED_PASS_RATE === 0;
       }
 
       default:
@@ -268,7 +268,7 @@ export class CircuitBreakerService {
 
     // Sliding window cleanup
     this.failureTimestamps = this.failureTimestamps.filter(
-      ts => now - ts < this.WINDOW_SIZE_MS,
+      (ts) => now - ts < this.WINDOW_SIZE_MS,
     );
 
     switch (this.state) {
@@ -318,7 +318,7 @@ export class CircuitBreakerService {
     const sorted = [...this.latencyWindow].sort((a, b) => a - b);
     const len = sorted.length;
 
-    this.cachedP50 = sorted[Math.floor(len * 0.50)] ?? 0;
+    this.cachedP50 = sorted[Math.floor(len * 0.5)] ?? 0;
     this.cachedP95 = sorted[Math.floor(len * 0.95)] ?? 0;
     this.cachedP99 = sorted[Math.floor(len * 0.99)] ?? 0;
   }
@@ -337,7 +337,7 @@ export class CircuitBreakerService {
     if (this.cachedP95 > this.LATENCY_THRESHOLD_MS) {
       this.logger.warn(
         `⚡ Latency p95=${this.cachedP95.toFixed(0)}ms > ${this.LATENCY_THRESHOLD_MS}ms threshold. ` +
-        `LOCAL_ONLY rejimga o'tilmoqda (${this.LOCAL_ONLY_DURATION_MS / 1000}s)...`,
+          `LOCAL_ONLY rejimga o'tilmoqda (${this.LOCAL_ONLY_DURATION_MS / 1000}s)...`,
       );
       this.transitionTo(CircuitState.LOCAL_ONLY);
     }
@@ -415,11 +415,15 @@ export class CircuitBreakerService {
 
     // Prometheus metric: 0=CLOSED, 0.25=DEGRADED, 0.5=HALF_OPEN, 0.75=LOCAL_ONLY, 1=OPEN
     const stateValue =
-      newState === CircuitState.OPEN ? 1
-      : newState === CircuitState.LOCAL_ONLY ? 0.75
-      : newState === CircuitState.HALF_OPEN ? 0.5
-      : newState === CircuitState.DEGRADED ? 0.25
-      : 0;
+      newState === CircuitState.OPEN
+        ? 1
+        : newState === CircuitState.LOCAL_ONLY
+          ? 0.75
+          : newState === CircuitState.HALF_OPEN
+            ? 0.5
+            : newState === CircuitState.DEGRADED
+              ? 0.25
+              : 0;
     this.metrics.circuitBreakerState.set(stateValue);
 
     switch (newState) {
@@ -429,8 +433,8 @@ export class CircuitBreakerService {
         this.totalCircuitOpens++;
         this.logger.warn(
           `🔴 Circuit OPEN: Gemini API pastga tushdi. ` +
-          `Xatoliklar: ${this.failures}/${this.FAILURE_THRESHOLD}. ` +
-          `${this.RESET_TIMEOUT_MS / 1000}s dan keyin test.`,
+            `Xatoliklar: ${this.failures}/${this.FAILURE_THRESHOLD}. ` +
+            `${this.RESET_TIMEOUT_MS / 1000}s dan keyin test.`,
         );
         break;
 
@@ -439,15 +443,13 @@ export class CircuitBreakerService {
         this.totalLocalOnlySwitches++;
         this.logger.warn(
           `🟠 Circuit LOCAL_ONLY: API latency yuqori (p95=${this.cachedP95.toFixed(0)}ms). ` +
-          `${this.LOCAL_ONLY_DURATION_MS / 1000}s mahalliy filtr bilan ishlaydi.`,
+            `${this.LOCAL_ONLY_DURATION_MS / 1000}s mahalliy filtr bilan ishlaydi.`,
         );
         break;
 
       case CircuitState.HALF_OPEN:
         this.successes = 0;
-        this.logger.log(
-          `🟡 Circuit HALF_OPEN: Gemini API test qilinmoqda...`,
-        );
+        this.logger.log(`🟡 Circuit HALF_OPEN: Gemini API test qilinmoqda...`);
         break;
 
       case CircuitState.DEGRADED:
@@ -455,8 +457,8 @@ export class CircuitBreakerService {
         this.degradedRequestCount = 0;
         this.logger.log(
           `🟡 Circuit DEGRADED: API tiklangan, throttled rejim ` +
-          `(har ${this.DEGRADED_PASS_RATE}-chi so'rov). ` +
-          `${this.DEGRADED_SUCCESS_THRESHOLD} muvaffaqiyat kerak.`,
+            `(har ${this.DEGRADED_PASS_RATE}-chi so'rov). ` +
+            `${this.DEGRADED_SUCCESS_THRESHOLD} muvaffaqiyat kerak.`,
         );
         break;
 

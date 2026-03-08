@@ -1,1 +1,4 @@
-export { UpdateSettingsDto, UpdateNotificationsDto } from './update-settings.dto.js';
+export {
+  UpdateSettingsDto,
+  UpdateNotificationsDto,
+} from './update-settings.dto.js';

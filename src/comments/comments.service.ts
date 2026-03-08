@@ -98,7 +98,9 @@ export class CommentsService {
 
     // Faqat muallif o'z izohini tahrirlashi mumkin
     if (comment.authorId !== userId) {
-      throw new ForbiddenException('Faqat muallif o\'z izohini tahrirlashi mumkin');
+      throw new ForbiddenException(
+        "Faqat muallif o'z izohini tahrirlashi mumkin",
+      );
     }
 
     comment.content = updateCommentDto.content.trim();
@@ -126,7 +128,7 @@ export class CommentsService {
 
     if (!isAuthor && !isStadiumOwner) {
       throw new ForbiddenException(
-        'Faqat muallif yoki stadion egasi izohni o\'chirishi mumkin',
+        "Faqat muallif yoki stadion egasi izohni o'chirishi mumkin",
       );
     }
 
@@ -135,6 +137,6 @@ export class CommentsService {
     // Redis counter yangilash — izoh o'chirildi
     this.statsService.decrCommentsTotal().catch(() => {});
 
-    return { message: 'Izoh muvaffaqiyatli o\'chirildi' };
+    return { message: "Izoh muvaffaqiyatli o'chirildi" };
   }
 }

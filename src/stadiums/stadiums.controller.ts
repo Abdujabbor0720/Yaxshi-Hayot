@@ -50,7 +50,8 @@ export class StadiumsController {
   @Auth()
   @ApiOperation({
     summary: 'Yangi stadion yaratish',
-    description: 'Autentifikatsiya qilingan foydalanuvchi yangi stadion e\'lonini yaratadi. Koordinatalar berilsa, PostGIS location avtomatik yaratiladi va reverse geocoding ishlaydi.',
+    description:
+      "Autentifikatsiya qilingan foydalanuvchi yangi stadion e'lonini yaratadi. Koordinatalar berilsa, PostGIS location avtomatik yaratiladi va reverse geocoding ishlaydi.",
   })
   @ApiBody({ type: CreateStadiumDto })
   @ApiResponse({
@@ -104,7 +105,7 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
   })
   @ApiResponse({
     status: 200,
-    description: 'Qidiruv natijalari (sahifalangan, masofa ma\'lumoti bilan)',
+    description: "Qidiruv natijalari (sahifalangan, masofa ma'lumoti bilan)",
     schema: {
       example: {
         data: [
@@ -139,15 +140,20 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
   @Get('nearby')
   @ApiOperation({
     summary: 'Yaqin atrofdagi stadionlar (GPS asosida)',
-    description: 'Foydalanuvchi GPS koordinatalari asosida eng yaqin stadionlarni topish. PostGIS ST_DistanceSphere → masofa hisoblash.',
+    description:
+      'Foydalanuvchi GPS koordinatalari asosida eng yaqin stadionlarni topish. PostGIS ST_DistanceSphere → masofa hisoblash.',
   })
   @ApiResponse({
     status: 200,
-    description: 'Yaqin stadionlar ro\'yxati (masofa bilan)',
+    description: "Yaqin stadionlar ro'yxati (masofa bilan)",
     schema: {
       example: [
         {
-          stadium: { id: 'uuid', name: 'Champions Arena', pricePerHour: 200000 },
+          stadium: {
+            id: 'uuid',
+            name: 'Champions Arena',
+            pricePerHour: 200000,
+          },
           distanceMeters: 850,
           distanceKm: 0.9,
         },
@@ -160,12 +166,13 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
 
   @Get('regions')
   @ApiOperation({
-    summary: 'Barcha viloyatlar ro\'yxati',
-    description: 'O\'zbekiston viloyatlari — dropdown/select uchun. Keshlanadi (15 daqiqa).',
+    summary: "Barcha viloyatlar ro'yxati",
+    description:
+      "O'zbekiston viloyatlari — dropdown/select uchun. Keshlanadi (15 daqiqa).",
   })
   @ApiResponse({
     status: 200,
-    description: 'Viloyatlar ro\'yxati',
+    description: "Viloyatlar ro'yxati",
     schema: {
       example: [
         { id: 1, name: 'Toshkent shahri', slug: 'toshkent-shahri' },
@@ -180,12 +187,13 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
   @Get('districts/:regionId')
   @ApiOperation({
     summary: 'Viloyat ichidagi tumanlar',
-    description: 'Region ID bo\'yicha tumanlar ro\'yxati — dropdown/select uchun.',
+    description:
+      "Region ID bo'yicha tumanlar ro'yxati — dropdown/select uchun.",
   })
   @ApiParam({ name: 'regionId', description: 'Viloyat ID', type: Number })
   @ApiResponse({
     status: 200,
-    description: 'Tumanlar ro\'yxati',
+    description: "Tumanlar ro'yxati",
     schema: {
       example: [
         { id: 1, name: 'Yunusobod tumani', slug: 'yunusobod', regionId: 1 },
@@ -193,35 +201,45 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
       ],
     },
   })
-  async findDistrictsByRegion(@Param('regionId', ParseIntPipe) regionId: number) {
+  async findDistrictsByRegion(
+    @Param('regionId', ParseIntPipe) regionId: number,
+  ) {
     return this.stadiumsService.findDistrictsByRegion(regionId);
   }
 
   @Get('geocode/reverse')
   @ApiOperation({
     summary: 'Reverse Geocoding — koordinatadan manzil aniqlash',
-    description: 'Xaritadan nuqta tanlaganda manzilni avtomatik to\'ldirish. Nominatim (OpenStreetMap) API orqali.',
+    description:
+      "Xaritadan nuqta tanlaganda manzilni avtomatik to'ldirish. Nominatim (OpenStreetMap) API orqali.",
   })
-  @ApiQuery({ name: 'lat', type: Number, description: 'Latitude', example: 41.311081 })
-  @ApiQuery({ name: 'lng', type: Number, description: 'Longitude', example: 69.240562 })
+  @ApiQuery({
+    name: 'lat',
+    type: Number,
+    description: 'Latitude',
+    example: 41.311081,
+  })
+  @ApiQuery({
+    name: 'lng',
+    type: Number,
+    description: 'Longitude',
+    example: 69.240562,
+  })
   @ApiResponse({
     status: 200,
-    description: 'Manzil ma\'lumotlari',
+    description: "Manzil ma'lumotlari",
     schema: {
       example: {
-        displayName: 'Ahmad Donish ko\'chasi, Yunusobod tumani, Toshkent',
+        displayName: "Ahmad Donish ko'chasi, Yunusobod tumani, Toshkent",
         region: 'Toshkent shahri',
         district: 'Yunusobod tumani',
         city: 'Toshkent',
-        street: 'Ahmad Donish ko\'chasi',
+        street: "Ahmad Donish ko'chasi",
         countryCode: 'uz',
       },
     },
   })
-  async reverseGeocode(
-    @Query('lat') lat: number,
-    @Query('lng') lng: number,
-  ) {
+  async reverseGeocode(@Query('lat') lat: number, @Query('lng') lng: number) {
     return this.stadiumsService.reverseGeocode(Number(lat), Number(lng));
   }
 
@@ -232,7 +250,7 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
   @Post(':id/call-log')
   @Auth()
   @ApiOperation({
-    summary: 'Stadion telefon raqamini olish (qo\'ng\'iroq qayd qilinadi)',
+    summary: "Stadion telefon raqamini olish (qo'ng'iroq qayd qilinadi)",
     description: `Stadion telefon raqamini qaytaradi va qo'ng'iroqni log qiladi.
     Redis HINCRBY real-time counter + PostgreSQL persistent log.
     Stadion egasi analytics uchun qo'ng'iroqlar tarixini ko'rishi mumkin.`,
@@ -241,7 +259,7 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
   @ApiBody({ type: CreateCallLogDto, required: false })
   @ApiResponse({
     status: 201,
-    description: 'Telefon raqami va qo\'ng\'iroqlar soni',
+    description: "Telefon raqami va qo'ng'iroqlar soni",
     schema: {
       example: {
         contactPhone: '+998901234567',
@@ -268,26 +286,38 @@ mavjudlik tekshiruvi (TimeSlot), matn qidiruvi.
   @Get(':id/call-logs')
   @Auth()
   @ApiOperation({
-    summary: 'Stadion qo\'ng\'iroqlar tarixi (faqat stadion egasi)',
-    description: 'Stadion egasi o\'z stadioniga kelgan qo\'ng\'iroqlar tarixini ko\'rishi mumkin.',
+    summary: "Stadion qo'ng'iroqlar tarixi (faqat stadion egasi)",
+    description:
+      "Stadion egasi o'z stadioniga kelgan qo'ng'iroqlar tarixini ko'rishi mumkin.",
   })
   @ApiParam({ name: 'id', description: 'Stadion UUID' })
   @ApiQuery({ name: 'page', required: false, type: Number })
   @ApiQuery({ name: 'limit', required: false, type: Number })
-  @ApiResponse({ status: 200, description: 'Qo\'ng\'iroqlar tarixi (sahifalangan)' })
-  @ApiResponse({ status: 403, description: 'Faqat stadion egasi ko\'rishi mumkin' })
+  @ApiResponse({
+    status: 200,
+    description: "Qo'ng'iroqlar tarixi (sahifalangan)",
+  })
+  @ApiResponse({
+    status: 403,
+    description: "Faqat stadion egasi ko'rishi mumkin",
+  })
   async getCallLogs(
     @Param('id', ParseUUIDPipe) id: string,
     @CurrentUser() user: User,
     @Query('page') page?: number,
     @Query('limit') limit?: number,
   ) {
-    return this.stadiumsService.getCallLogs(id, user.id, page || 1, limit || 20);
+    return this.stadiumsService.getCallLogs(
+      id,
+      user.id,
+      page || 1,
+      limit || 20,
+    );
   }
 
   @Get(':id/counters')
   @ApiOperation({
-    summary: 'Stadion statistika counter\'lari',
+    summary: "Stadion statistika counter'lari",
     description: `Real-time ko'rishlar, qo'ng'iroqlar va saqlashlar soni.
 Redis HyperLogLog (unique views) + HINCRBY (raw counts).
 Public endpoint — auth talab qilinmaydi.`,
@@ -295,7 +325,7 @@ Public endpoint — auth talab qilinmaydi.`,
   @ApiParam({ name: 'id', description: 'Stadion UUID' })
   @ApiResponse({
     status: 200,
-    description: 'Counter\'lar',
+    description: "Counter'lar",
     schema: {
       example: {
         viewsTotal: 15420,
@@ -316,10 +346,14 @@ Public endpoint — auth talab qilinmaydi.`,
 
   @Get()
   @ApiOperation({
-    summary: 'Barcha stadionlar ro\'yxati',
-    description: 'Shahar, tuman bo\'yicha filter va narx/reyting bo\'yicha saralash',
+    summary: "Barcha stadionlar ro'yxati",
+    description:
+      "Shahar, tuman bo'yicha filter va narx/reyting bo'yicha saralash",
   })
-  @ApiResponse({ status: 200, description: 'Stadionlar ro\'yxati (sahifalangan)' })
+  @ApiResponse({
+    status: 200,
+    description: "Stadionlar ro'yxati (sahifalangan)",
+  })
   async findAll(@Query() query: StadiumQueryDto) {
     return this.stadiumsService.findAll(query);
   }
@@ -328,9 +362,9 @@ Public endpoint — auth talab qilinmaydi.`,
   @Auth()
   @ApiOperation({
     summary: 'Mening stadionlarim',
-    description: 'Joriy foydalanuvchiga tegishli stadionlar ro\'yxati',
+    description: "Joriy foydalanuvchiga tegishli stadionlar ro'yxati",
   })
-  @ApiResponse({ status: 200, description: 'Mening stadionlarim ro\'yxati' })
+  @ApiResponse({ status: 200, description: "Mening stadionlarim ro'yxati" })
   async findMyStadiums(
     @CurrentUser() user: User,
     @Query('page') page?: number,
@@ -341,16 +375,14 @@ Public endpoint — auth talab qilinmaydi.`,
 
   @Get(':id')
   @ApiOperation({
-    summary: 'Stadion ma\'lumotlarini olish',
-    description: 'ID bo\'yicha stadionning to\'liq ma\'lumotlari (region, district, amenities bilan). Ko\'rish avtomatik qayd qilinadi (HyperLogLog).',
+    summary: "Stadion ma'lumotlarini olish",
+    description:
+      "ID bo'yicha stadionning to'liq ma'lumotlari (region, district, amenities bilan). Ko'rish avtomatik qayd qilinadi (HyperLogLog).",
   })
   @ApiParam({ name: 'id', description: 'Stadion UUID' })
-  @ApiResponse({ status: 200, description: 'Stadion ma\'lumotlari' })
+  @ApiResponse({ status: 200, description: "Stadion ma'lumotlari" })
   @ApiResponse({ status: 404, description: 'Stadion topilmadi' })
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Req() req: any,
-  ) {
+  async findOne(@Param('id', ParseUUIDPipe) id: string, @Req() req: any) {
     const stadium = await this.stadiumsService.findOne(id);
 
     // View tracking — async, javobni kutmaymiz
@@ -364,7 +396,8 @@ Public endpoint — auth talab qilinmaydi.`,
   @Auth()
   @ApiOperation({
     summary: 'Stadionni tahrirlash (faqat egasi)',
-    description: 'Stadion egasi stadion ma\'lumotlarini yangilashi mumkin. Koordinatalar o\'zgarsa, PostGIS location ham yangilanadi.',
+    description:
+      "Stadion egasi stadion ma'lumotlarini yangilashi mumkin. Koordinatalar o'zgarsa, PostGIS location ham yangilanadi.",
   })
   @ApiParam({ name: 'id', description: 'Stadion UUID' })
   @ApiBody({ type: UpdateStadiumDto })
@@ -381,11 +414,11 @@ Public endpoint — auth talab qilinmaydi.`,
   @Delete(':id')
   @Auth()
   @ApiOperation({
-    summary: 'Stadionni o\'chirish (faqat egasi)',
+    summary: "Stadionni o'chirish (faqat egasi)",
     description: 'Stadionni nofaol qilish (soft delete)',
   })
   @ApiParam({ name: 'id', description: 'Stadion UUID' })
-  @ApiResponse({ status: 200, description: 'Stadion o\'chirildi' })
+  @ApiResponse({ status: 200, description: "Stadion o'chirildi" })
   @ApiResponse({ status: 403, description: 'Ruxsat berilmadi' })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,

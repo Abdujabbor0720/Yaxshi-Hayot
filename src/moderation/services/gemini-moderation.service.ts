@@ -32,11 +32,16 @@
  * └─────────────────────────────────────────────────────────────────┘
  */
 
-import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleInit,
+  OnModuleDestroy,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import type { GenerativeModel } from '@google/generative-ai';
-import { CircuitBreakerService, CircuitState } from './circuit-breaker.service.js';
+import { CircuitBreakerService } from './circuit-breaker.service.js';
 import { MetricsService } from '../../common/metrics/metrics.service.js';
 
 // ================================================================
@@ -46,7 +51,15 @@ import { MetricsService } from '../../common/metrics/metrics.service.js';
 /** Bitta xabar uchun AI moderatsiya natijasi */
 export interface ModerationResult {
   flagged: boolean;
-  category: 'insult' | 'profanity' | 'threat' | 'hate_speech' | 'spam' | 'security' | 'other' | 'clean';
+  category:
+    | 'insult'
+    | 'profanity'
+    | 'threat'
+    | 'hate_speech'
+    | 'spam'
+    | 'security'
+    | 'other'
+    | 'clean';
   confidence: number;
   reason: string;
   suggestedWarning: string;
@@ -140,8 +153,7 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
 
     if (!apiKey) {
       this.logger.warn(
-        '⚠️ GEMINI_API_KEY .env da topilmadi. ' +
-        'AI moderatsiya O\'CHIRILGAN.',
+        '⚠️ GEMINI_API_KEY .env da topilmadi. ' + "AI moderatsiya O'CHIRILGAN.",
       );
       this.isConfigured = false;
       return;
@@ -153,12 +165,14 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
       // ============================================================
       // TIER 1: Flash model — tez chat skanerlash
       // ============================================================
-      const flashModelName = this.configService.get<string>('GEMINI_MODEL_FLASH') || 'gemini-2.0-flash';
+      const flashModelName =
+        this.configService.get<string>('GEMINI_MODEL_FLASH') ||
+        'gemini-2.0-flash';
       this.flashModel = genAI.getGenerativeModel({
         model: flashModelName,
         generationConfig: {
           temperature: 0.1,
-          maxOutputTokens: 2048,  // Batch uchun ko'proq token
+          maxOutputTokens: 2048, // Batch uchun ko'proq token
           responseMimeType: 'application/json',
         },
       });
@@ -183,25 +197,27 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
         this.proModel = genAI.getGenerativeModel({
           model: flashModelName,
           generationConfig: {
-            temperature: 0.2,          // Biroz yuqori — batafsil tahlil uchun
+            temperature: 0.2, // Biroz yuqori — batafsil tahlil uchun
             maxOutputTokens: 2048,
             responseMimeType: 'application/json',
           },
         });
         this.logger.warn(
           `⚠️ GEMINI_MODEL_PRO sozlanmagan. ` +
-          `TIER 2 (deep audit) uchun Flash model (${flashModelName}) ishlatiladi.`,
+            `TIER 2 (deep audit) uchun Flash model (${flashModelName}) ishlatiladi.`,
         );
       }
 
       this.isConfigured = true;
       this.logger.log(
         `✅ Gemini AI moderatsiya ishga tushdi | ` +
-        `TIER 1: ${flashModelName} (batch=${this.BATCH_SIZE}) | ` +
-        `TIER 2: ${proModelName || flashModelName + ' (fallback)'} (deep audit)`,
+          `TIER 1: ${flashModelName} (batch=${this.BATCH_SIZE}) | ` +
+          `TIER 2: ${proModelName || flashModelName + ' (fallback)'} (deep audit)`,
       );
     } catch (error: any) {
-      this.logger.error(`❌ Gemini AI ishga tushirishda xatolik: ${error.message}`);
+      this.logger.error(
+        `❌ Gemini AI ishga tushirishda xatolik: ${error.message}`,
+      );
       this.isConfigured = false;
     }
   }
@@ -260,12 +276,12 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
 
       // Batch to'ldimi?
       if (this.pendingMessages.length >= this.BATCH_SIZE) {
-        this.flushBatch();
+        void this.flushBatch();
       } else if (!this.flushTimer) {
         // Auto-flush timer boshlash
         this.flushTimer = setTimeout(() => {
           this.flushTimer = null;
-          this.flushBatch();
+          void this.flushBatch();
         }, this.BATCH_FLUSH_TIMEOUT_MS);
       }
     });
@@ -293,7 +309,7 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
     if (this.pendingMessages.length > 0) {
       this.flushTimer = setTimeout(() => {
         this.flushTimer = null;
-        this.flushBatch();
+        void this.flushBatch();
       }, this.BATCH_FLUSH_TIMEOUT_MS);
     }
 
@@ -320,7 +336,7 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
       // Agar flush vaqtida yangi messages kelgan bo'lsa
       if (this.pendingMessages.length >= this.BATCH_SIZE) {
         // Next tick'da flush — stack overflow oldini olish
-        setImmediate(() => this.flushBatch());
+        setImmediate(() => void this.flushBatch());
       }
     }
   }
@@ -329,7 +345,9 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
   // SINGLE MODERATION — 1 xabar
   // ================================================================
 
-  private async executeSingleModeration(text: string): Promise<ModerationResult> {
+  private async executeSingleModeration(
+    text: string,
+  ): Promise<ModerationResult> {
     if (!this.flashModel) return this.cleanResult();
 
     await this.waitForThrottle();
@@ -342,7 +360,10 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
         const result = await this.flashModel.generateContent(prompt);
         const apiDuration = performance.now() - apiStart;
 
-        this.metrics.geminiLatency.observe({ model: 'flash', status: 'success' }, apiDuration);
+        this.metrics.geminiLatency.observe(
+          { model: 'flash', status: 'success' },
+          apiDuration,
+        );
         this.circuitBreaker.recordSuccess(apiDuration);
 
         if (!result.response.candidates?.length) {
@@ -351,7 +372,10 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
 
         return this.parseSingleResponse(result.response.text());
       } catch (error: any) {
-        this.metrics.geminiLatency.observe({ model: 'flash', status: 'error' }, 0);
+        this.metrics.geminiLatency.observe(
+          { model: 'flash', status: 'error' },
+          0,
+        );
 
         if (error?.status === 429 || error?.message?.includes('429')) {
           await this.sleep(this.RATE_LIMIT_WAIT_MS);
@@ -398,7 +422,10 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
         const result = await this.flashModel.generateContent(prompt);
         const apiDuration = performance.now() - apiStart;
 
-        this.metrics.geminiLatency.observe({ model: 'flash', status: 'success' }, apiDuration);
+        this.metrics.geminiLatency.observe(
+          { model: 'flash', status: 'success' },
+          apiDuration,
+        );
         this.circuitBreaker.recordSuccess(apiDuration);
 
         if (!result.response.candidates?.length) {
@@ -408,7 +435,10 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
         const response = result.response.text();
         return this.parseBatchResponseToArray(response, batch.length);
       } catch (error: any) {
-        this.metrics.geminiLatency.observe({ model: 'flash', status: 'error' }, 0);
+        this.metrics.geminiLatency.observe(
+          { model: 'flash', status: 'error' },
+          0,
+        );
 
         if (error?.status === 429 || error?.message?.includes('429')) {
           await this.sleep(this.RATE_LIMIT_WAIT_MS);
@@ -436,13 +466,21 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
    * Legacy batch moderatsiya — eski kodda ishlatilishi mumkin.
    * Ichida BatchAccumulator ishlamaydi, to'g'ridan-to'g'ri API call.
    */
-  async moderateBatch(messages: ModerationInput[]): Promise<BatchModerationResult[]> {
+  async moderateBatch(
+    messages: ModerationInput[],
+  ): Promise<BatchModerationResult[]> {
     if (!this.isConfigured || !this.flashModel || messages.length === 0) {
-      return messages.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+      return messages.map((m) => ({
+        ...this.cleanResult(),
+        messageId: m.messageId,
+      }));
     }
 
     if (!this.circuitBreaker.canExecute()) {
-      return messages.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+      return messages.map((m) => ({
+        ...this.cleanResult(),
+        messageId: m.messageId,
+      }));
     }
 
     const batch = messages.slice(0, this.BATCH_SIZE);
@@ -457,11 +495,17 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
         const result = await this.flashModel.generateContent(prompt);
         const apiDuration = performance.now() - apiStart;
 
-        this.metrics.geminiLatency.observe({ model: 'flash', status: 'success' }, apiDuration);
+        this.metrics.geminiLatency.observe(
+          { model: 'flash', status: 'success' },
+          apiDuration,
+        );
         this.circuitBreaker.recordSuccess(apiDuration);
 
         if (!result.response.candidates?.length) {
-          return batch.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+          return batch.map((m) => ({
+            ...this.cleanResult(),
+            messageId: m.messageId,
+          }));
         }
 
         return this.parseBatchResponse(result.response.text(), batch);
@@ -476,12 +520,18 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
           await this.sleep(delay);
         } else {
           this.circuitBreaker.recordFailure();
-          return batch.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+          return batch.map((m) => ({
+            ...this.cleanResult(),
+            messageId: m.messageId,
+          }));
         }
       }
     }
 
-    return batch.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+    return batch.map((m) => ({
+      ...this.cleanResult(),
+      messageId: m.messageId,
+    }));
   }
 
   // ================================================================
@@ -500,14 +550,16 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
    */
   async analyzeChatsForSession(
     chats: { roomId: string; text: string }[],
-  ): Promise<{
-    roomId: string;
-    classification: 'safe' | 'suspicious' | 'violation';
-    confidence: number;
-    reason: string;
-  }[]> {
+  ): Promise<
+    {
+      roomId: string;
+      classification: 'safe' | 'suspicious' | 'violation';
+      confidence: number;
+      reason: string;
+    }[]
+  > {
     if (!this.isConfigured || !this.flashModel || chats.length === 0) {
-      return chats.map(c => ({
+      return chats.map((c) => ({
         roomId: c.roomId,
         classification: 'safe' as const,
         confidence: 0,
@@ -516,7 +568,7 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
     }
 
     if (!this.circuitBreaker.canExecute()) {
-      return chats.map(c => ({
+      return chats.map((c) => ({
         roomId: c.roomId,
         classification: 'safe' as const,
         confidence: 0,
@@ -535,11 +587,14 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
         const result = await this.flashModel.generateContent(prompt);
         const apiDuration = performance.now() - apiStart;
 
-        this.metrics.geminiLatency.observe({ model: 'flash', status: 'success' }, apiDuration);
+        this.metrics.geminiLatency.observe(
+          { model: 'flash', status: 'success' },
+          apiDuration,
+        );
         this.circuitBreaker.recordSuccess(apiDuration);
 
         if (!result.response.candidates?.length) {
-          return chats.map(c => ({
+          return chats.map((c) => ({
             roomId: c.roomId,
             classification: 'safe' as const,
             confidence: 0,
@@ -559,7 +614,7 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
           await this.sleep(delay);
         } else {
           this.circuitBreaker.recordFailure();
-          return chats.map(c => ({
+          return chats.map((c) => ({
             roomId: c.roomId,
             classification: 'safe' as const,
             confidence: 0,
@@ -569,7 +624,7 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    return chats.map(c => ({
+    return chats.map((c) => ({
       roomId: c.roomId,
       classification: 'safe' as const,
       confidence: 0,
@@ -582,7 +637,10 @@ export class GeminiModerationService implements OnModuleInit, OnModuleDestroy {
     chats: { roomId: string; text: string }[],
   ): string {
     const chatList = chats
-      .map((c, i) => `[${i}] ROOM: ${c.roomId}\nXABARLAR:\n${c.text.slice(0, 2000)}`)
+      .map(
+        (c, i) =>
+          `[${i}] ROOM: ${c.roomId}\nXABARLAR:\n${c.text.slice(0, 2000)}`,
+      )
       .join('\n\n---\n\n');
 
     return `Sen professional kontent moderatsiya AI assistantsan.
@@ -621,11 +679,14 @@ MUHIM: Faqat ANIQ buzilish bo'lsa "violation", shubhali bo'lsa "suspicious", bos
     reason: string;
   }[] {
     try {
-      const cleaned = response.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+      const cleaned = response
+        .replace(/```json\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
       const parsed = JSON.parse(cleaned);
 
       if (!Array.isArray(parsed)) {
-        return chats.map(c => ({
+        return chats.map((c) => ({
           roomId: c.roomId,
           classification: 'safe' as const,
           confidence: 0,
@@ -640,7 +701,7 @@ MUHIM: Faqat ANIQ buzilish bo'lsa "violation", shubhali bo'lsa "suspicious", bos
         }
       }
 
-      return chats.map(c => {
+      return chats.map((c) => {
         const item = resultMap.get(c.roomId);
         if (!item) {
           return {
@@ -652,7 +713,9 @@ MUHIM: Faqat ANIQ buzilish bo'lsa "violation", shubhali bo'lsa "suspicious", bos
         }
 
         const validClassifications = ['safe', 'suspicious', 'violation'];
-        const classification = validClassifications.includes(item.classification)
+        const classification = validClassifications.includes(
+          item.classification,
+        )
           ? (item.classification as 'safe' | 'suspicious' | 'violation')
           : 'safe';
 
@@ -664,7 +727,7 @@ MUHIM: Faqat ANIQ buzilish bo'lsa "violation", shubhali bo'lsa "suspicious", bos
         };
       });
     } catch {
-      return chats.map(c => ({
+      return chats.map((c) => ({
         roomId: c.roomId,
         classification: 'safe' as const,
         confidence: 0,
@@ -697,11 +760,16 @@ MUHIM: Faqat ANIQ buzilish bo'lsa "violation", shubhali bo'lsa "suspicious", bos
         const result = await this.proModel.generateContent(prompt);
         const apiDuration = performance.now() - apiStart;
 
-        this.metrics.geminiLatency.observe({ model: 'pro', status: 'success' }, apiDuration);
+        this.metrics.geminiLatency.observe(
+          { model: 'pro', status: 'success' },
+          apiDuration,
+        );
         this.circuitBreaker.recordSuccess(apiDuration);
 
         if (!result.response.candidates?.length) {
-          return this.defaultDeepAuditResult('AI javob bermadi (safety filter)');
+          return this.defaultDeepAuditResult(
+            'AI javob bermadi (safety filter)',
+          );
         }
 
         return this.parseDeepAuditResponse(result.response.text());
@@ -840,7 +908,10 @@ JSON formatda javob ber:
 
   private parseSingleResponse(response: string): ModerationResult {
     try {
-      const cleaned = response.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+      const cleaned = response
+        .replace(/```json\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
       const parsed = JSON.parse(cleaned);
 
       return {
@@ -850,11 +921,13 @@ JSON formatda javob ber:
         reason: String(parsed.reason || 'AI tahlil natijasi'),
         suggestedWarning: String(
           parsed.suggestedWarning ||
-          'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
+            'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
         ),
       };
     } catch {
-      this.logger.warn(`⚠️ AI javobini parse xatolik: ${response.slice(0, 200)}`);
+      this.logger.warn(
+        `⚠️ AI javobini parse xatolik: ${response.slice(0, 200)}`,
+      );
       return this.cleanResult();
     }
   }
@@ -868,11 +941,16 @@ JSON formatda javob ber:
     expectedCount: number,
   ): ModerationResult[] {
     try {
-      const cleaned = response.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+      const cleaned = response
+        .replace(/```json\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
       const parsed = JSON.parse(cleaned);
 
       if (!Array.isArray(parsed)) {
-        return Array(expectedCount).fill(null).map(() => this.cleanResult());
+        return Array(expectedCount)
+          .fill(null)
+          .map(() => this.cleanResult());
       }
 
       const results: ModerationResult[] = [];
@@ -889,13 +967,15 @@ JSON formatda javob ber:
           reason: String(item.reason || 'AI tahlil natijasi'),
           suggestedWarning: String(
             item.suggestedWarning ||
-            'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
+              'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
           ),
         });
       }
       return results;
     } catch {
-      return Array(expectedCount).fill(null).map(() => this.cleanResult());
+      return Array(expectedCount)
+        .fill(null)
+        .map(() => this.cleanResult());
     }
   }
 
@@ -905,11 +985,17 @@ JSON formatda javob ber:
     inputs: ModerationInput[],
   ): BatchModerationResult[] {
     try {
-      const cleaned = response.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+      const cleaned = response
+        .replace(/```json\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
       const parsed = JSON.parse(cleaned);
 
       if (!Array.isArray(parsed)) {
-        return inputs.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+        return inputs.map((m) => ({
+          ...this.cleanResult(),
+          messageId: m.messageId,
+        }));
       }
 
       const resultMap = new Map<string, any>();
@@ -919,7 +1005,7 @@ JSON formatda javob ber:
         }
       }
 
-      return inputs.map(input => {
+      return inputs.map((input) => {
         const item = resultMap.get(input.messageId);
         if (!item) {
           return { ...this.cleanResult(), messageId: input.messageId };
@@ -932,18 +1018,24 @@ JSON formatda javob ber:
           reason: String(item.reason || 'AI tahlil natijasi'),
           suggestedWarning: String(
             item.suggestedWarning ||
-            'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
+              'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
           ),
         };
       });
     } catch {
-      return inputs.map(m => ({ ...this.cleanResult(), messageId: m.messageId }));
+      return inputs.map((m) => ({
+        ...this.cleanResult(),
+        messageId: m.messageId,
+      }));
     }
   }
 
   private parseDeepAuditResponse(response: string): DeepAuditResult {
     try {
-      const cleaned = response.replace(/```json\s*/g, '').replace(/```\s*/g, '').trim();
+      const cleaned = response
+        .replace(/```json\s*/g, '')
+        .replace(/```\s*/g, '')
+        .trim();
       const parsed = JSON.parse(cleaned);
 
       const severityValid = ['low', 'medium', 'high', 'critical'];
@@ -952,19 +1044,26 @@ JSON formatda javob ber:
         flagged: parsed.flagged === true,
         category: this.validateCategory(parsed.category),
         confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0)),
-        detailedAnalysis: String(parsed.detailedAnalysis || 'Tahlil mavjud emas'),
-        severityLevel: severityValid.includes(parsed.severityLevel) ? parsed.severityLevel : 'low',
+        detailedAnalysis: String(
+          parsed.detailedAnalysis || 'Tahlil mavjud emas',
+        ),
+        severityLevel: severityValid.includes(parsed.severityLevel)
+          ? parsed.severityLevel
+          : 'low',
         recommendations: Array.isArray(parsed.recommendations)
           ? parsed.recommendations.map(String)
           : ['Tavsiya mavjud emas'],
-        contextAnalysis: String(parsed.contextAnalysis || 'Kontekst tahlil qilinmadi'),
+        contextAnalysis: String(
+          parsed.contextAnalysis || 'Kontekst tahlil qilinmadi',
+        ),
         suggestedWarning: String(
           parsed.suggestedWarning ||
-          'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
+            'Sizning xabaringiz jamoa qoidalariga zid deb topildi.',
         ),
-        modelUsed: this.configService.get<string>('GEMINI_MODEL_PRO')
-          || this.configService.get<string>('GEMINI_MODEL_FLASH')
-          || 'gemini-2.0-flash',
+        modelUsed:
+          this.configService.get<string>('GEMINI_MODEL_PRO') ||
+          this.configService.get<string>('GEMINI_MODEL_FLASH') ||
+          'gemini-2.0-flash',
       };
     } catch {
       return this.defaultDeepAuditResult('Javob parse xatoligi');
@@ -1005,12 +1104,16 @@ JSON formatda javob ber:
   // YORDAMCHI METODLAR
   // ================================================================
 
-  private validateCategory(
-    category: string,
-  ): ModerationResult['category'] {
+  private validateCategory(category: string): ModerationResult['category'] {
     const valid = [
-      'insult', 'profanity', 'threat', 'hate_speech',
-      'spam', 'security', 'other', 'clean',
+      'insult',
+      'profanity',
+      'threat',
+      'hate_speech',
+      'spam',
+      'security',
+      'other',
+      'clean',
     ];
     return valid.includes(category)
       ? (category as ModerationResult['category'])
@@ -1042,7 +1145,7 @@ JSON formatda javob ber:
   }
 
   private sleep(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
+    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   getIsConfigured(): boolean {

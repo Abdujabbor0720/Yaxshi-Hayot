@@ -92,6 +92,7 @@ export class TimeSlot {
   @JoinColumn({ name: 'stadiumId' })
   stadium: Stadium;
 
+  @Index('idx_timeslot_stadium')
   @Column()
   stadiumId: string;
 

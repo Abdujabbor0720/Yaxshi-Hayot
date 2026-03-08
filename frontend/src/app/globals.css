@@ -1,0 +1,232 @@
+/* ================================================================
+   YAXSHI HAYOT — Telegram WebApp Global Styles
+   ================================================================
+   Theme: Glassmorphism (shaffof, blur, neon aksentlar)
+   Strategy: CSS Custom Properties + Tailwind v4
+   ================================================================ */
+
+@import 'tailwindcss';
+
+/* ================================================================
+   TAILWIND THEME — Design Tokens
+   ================================================================ */
+@theme inline {
+  --color-background: hsl(220 20% 4%);
+  --color-background-secondary: hsl(220 18% 7%);
+  --color-background-tertiary: hsl(220 16% 10%);
+
+  --color-foreground: hsl(0 0% 98%);
+  --color-foreground-secondary: hsl(220 10% 70%);
+  --color-foreground-muted: hsl(220 8% 55%);
+
+  --color-surface: hsl(220 15% 12%);
+  --color-surface-elevated: hsl(220 14% 16%);
+  --color-surface-border: hsl(220 13% 20%);
+
+  --color-primary: hsl(142 71% 45%);
+  --color-primary-foreground: hsl(0 0% 100%);
+
+  --color-success: hsl(142 76% 36%);
+  --color-warning: hsl(38 92% 50%);
+  --color-danger: hsl(0 84% 60%);
+  --color-info: hsl(217 91% 60%);
+
+  --font-sans: var(--font-geist-sans);
+
+  --radius-sm: 12px;
+  --radius: 16px;
+  --radius-lg: 24px;
+}
+
+/* ================================================================
+   CSS CUSTOM PROPERTIES — Glassmorphism + TWA
+   ================================================================ */
+:root {
+  --glass-bg: rgba(255, 255, 255, 0.03);
+  --glass-border: rgba(255, 255, 255, 0.06);
+  --glass-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  --glass-blur: 20px;
+
+  --tg-safe-area-top: env(safe-area-inset-top, 0px);
+  --tg-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --tg-header-height: 0px;
+
+  --duration-fast: 150ms;
+  --duration-normal: 250ms;
+  --duration-slow: 400ms;
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ================================================================
+   BASE RESET — TWA Native Feel
+   ================================================================ */
+
+*,
+*::before,
+*::after {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Body — fixed viewport, no scroll, native app feel */
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  width: 100dvw;
+  height: 100dvh;
+  position: fixed;
+  inset: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Scrollable containers — custom thin scrollbar */
+.scrollable {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+.scrollable::-webkit-scrollbar {
+  width: 3px;
+}
+
+.scrollable::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollable::-webkit-scrollbar-thumb {
+  background: var(--color-surface-border);
+  border-radius: 999px;
+}
+
+/* ================================================================
+   GLASSMORPHISM UTILITIES
+   ================================================================ */
+
+.glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-strong {
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(40px);
+  -webkit-backdrop-filter: blur(40px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+
+.glass-subtle {
+  background: rgba(255, 255, 255, 0.02);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+/* ================================================================
+   TELEGRAM SAFE AREA
+   ================================================================ */
+
+.tg-safe-top {
+  padding-top: calc(var(--tg-safe-area-top) + var(--tg-header-height));
+}
+
+.tg-safe-bottom {
+  padding-bottom: calc(var(--tg-safe-area-bottom) + 16px);
+}
+
+/* ================================================================
+   ANIMATIONS
+   ================================================================ */
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(100%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes scale-in {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.4); }
+  50% { box-shadow: 0 0 24px 4px rgba(34, 197, 94, 0.15); }
+}
+
+.animate-fade-in {
+  animation: fade-in var(--duration-normal) var(--ease-out-expo) forwards;
+}
+
+.animate-slide-up {
+  animation: slide-up var(--duration-slow) var(--ease-out-expo) forwards;
+}
+
+.animate-scale-in {
+  animation: scale-in var(--duration-normal) var(--ease-out-expo) forwards;
+}
+
+.animate-shimmer {
+  background: linear-gradient(90deg, transparent 25%, rgba(255, 255, 255, 0.04) 50%, transparent 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+.animate-pulse-glow {
+  animation: pulse-glow 2s ease-in-out infinite;
+}
+
+/* ================================================================
+   TYPOGRAPHY
+   ================================================================ */
+
+.text-gradient {
+  background: linear-gradient(135deg, var(--color-primary), var(--color-info));
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ================================================================
+   INTERACTIVE STATES
+   ================================================================ */
+
+.pressable {
+  transition: transform var(--duration-fast) var(--ease-out-expo);
+  cursor: pointer;
+}
+
+.pressable:active {
+  transform: scale(0.97);
+}
+
+.haptic:active {
+  transform: scale(0.96);
+  opacity: 0.9;
+}

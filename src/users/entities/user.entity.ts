@@ -12,7 +12,6 @@ import { Comment } from '../../comments/entities/comment.entity.js';
 import { Rating } from '../../ratings/entities/rating.entity.js';
 import { Booking } from '../../bookings/entities/booking.entity.js';
 import { RefreshToken } from '../../auth/entities/refresh-token.entity.js';
-import { Exclude } from 'class-transformer';
 
 /** Foydalanuvchi rollari */
 export enum UserRole {
@@ -24,17 +23,15 @@ export enum UserRole {
   SUPERADMIN = 'superadmin',
 }
 
-/** OAuth provayder turlari */
-export enum AuthProvider {
-  LOCAL = 'local',
-  GOOGLE = 'google',
-  APPLE = 'apple',
-}
-
 @Entity('users')
 export class User {
   @PrimaryGeneratedColumn('uuid')
   id: string;
+
+  /** Telegram foydalanuvchi ID — asosiy identifikator */
+  @Index({ unique: true })
+  @Column({ type: 'bigint', unique: true })
+  telegramId: string;
 
   @Column({ length: 100 })
   firstName: string;
@@ -44,34 +41,15 @@ export class User {
 
   @Index({ unique: true })
   @Column({ type: 'varchar', length: 32, unique: true, nullable: true })
-  username: string;
+  username: string | null;
 
-  @Index({ unique: true })
-  @Column({ unique: true })
-  email: string;
+  @Column({ type: 'varchar', nullable: true })
+  email: string | null;
 
   @Column({ type: 'varchar', nullable: true, length: 20 })
-  phone: string;
+  phone: string | null;
 
-  /** Parol — OAuth foydalanuvchilari uchun nullable */
-  @Exclude()
-  @Column({ nullable: true })
-  password: string;
-
-  /** OAuth provayder: local, google, apple */
-  @Column({
-    type: 'enum',
-    enum: AuthProvider,
-    default: AuthProvider.LOCAL,
-  })
-  provider: AuthProvider;
-
-  /** OAuth provayder ID (Google sub, Apple sub) */
-  @Index()
-  @Column({ type: 'varchar', nullable: true })
-  providerId: string | null;
-
-  /** Foydalanuvchi avatar URL (OAuth'dan keladi) */
+  /** Foydalanuvchi avatar URL (Telegram'dan keladi) */
   @Column({ type: 'varchar', nullable: true })
   avatarUrl: string | null;
 
@@ -83,9 +61,9 @@ export class User {
   })
   role: UserRole;
 
-  /** Email tasdiqlangan yoki yo'q */
+  /** Telegram bot yoki odam */
   @Column({ default: false })
-  isEmailVerified: boolean;
+  isBot: boolean;
 
   @Column({ default: true })
   isActive: boolean;

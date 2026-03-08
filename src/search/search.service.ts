@@ -1,12 +1,11 @@
-import { Injectable, Inject } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
-import type { Cache } from 'cache-manager';
 import { User } from '../users/entities/user.entity.js';
 import { Stadium } from '../stadiums/entities/stadium.entity.js';
 import { SearchDto } from './dto/index.js';
 import { PaginatedResult } from '../common/dto/index.js';
+import { MultiLevelCacheService } from '../common/cache/multi-level-cache.service.js';
 
 @Injectable()
 export class SearchService {
@@ -15,8 +14,7 @@ export class SearchService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Stadium)
     private readonly stadiumRepository: Repository<Stadium>,
-    @Inject(CACHE_MANAGER)
-    private readonly cacheManager: Cache,
+    private readonly multiLevelCache: MultiLevelCacheService,
   ) {}
 
   async search(searchDto: SearchDto) {
@@ -25,34 +23,30 @@ export class SearchService {
     const limit = searchDto.limit ?? 20;
     const query = q.trim().toLowerCase();
 
-    // Qidiruv natijalarini 30 soniyaga keshlash
+    // Multi-Level Cache: L1 (10s) → L2 (30s) → DB
     const cacheKey = `search:${type || 'all'}:${query}:${page}:${limit}`;
-    try {
-      const cached = await this.cacheManager.get(cacheKey);
-      if (cached) return cached;
-    } catch {}
 
-    if (type === 'users') {
-      const result = await this.searchUsers(query, page, limit);
-      try { await this.cacheManager.set(cacheKey, result, 30000); } catch {}
-      return result;
-    }
+    return this.multiLevelCache.getOrSet(
+      cacheKey,
+      async () => {
+        if (type === 'users') {
+          return this.searchUsers(query, page, limit);
+        }
 
-    if (type === 'stadiums') {
-      const result = await this.searchStadiums(query, page, limit);
-      try { await this.cacheManager.set(cacheKey, result, 30000); } catch {}
-      return result;
-    }
+        if (type === 'stadiums') {
+          return this.searchStadiums(query, page, limit);
+        }
 
-    // Tur ko'rsatilmasa, ikkalasini qidirish va natijani birlashtirish
-    const [users, stadiums] = await Promise.all([
-      this.searchUsers(query, 1, 5),
-      this.searchStadiums(query, page, limit),
-    ]);
+        // Tur ko'rsatilmasa, ikkalasini qidirish va natijani birlashtirish
+        const [users, stadiums] = await Promise.all([
+          this.searchUsers(query, 1, 5),
+          this.searchStadiums(query, page, limit),
+        ]);
 
-    const result = { users, stadiums };
-    try { await this.cacheManager.set(cacheKey, result, 30000); } catch {}
-    return result;
+        return { users, stadiums };
+      },
+      { l1TtlMs: 10_000, l2TtlMs: 30_000 },
+    );
   }
 
   private async searchUsers(query: string, page: number, limit: number) {

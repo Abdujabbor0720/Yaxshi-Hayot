@@ -15,7 +15,7 @@ export class AdminUserQueryDto extends PaginationDto {
   role?: UserRole;
 
   @ApiPropertyOptional({
-    description: 'Qidiruv so\'zi (ism, familiya, email, username)',
+    description: "Qidiruv so'zi (ism, familiya, email, username)",
     example: 'Ali',
   })
   @IsString()

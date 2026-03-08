@@ -12,7 +12,6 @@ import {
   ApiOperation,
   ApiResponse,
   ApiParam,
-  ApiQuery,
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { FavoritesService } from './favorites.service.js';
@@ -33,13 +32,14 @@ export class FavoritesController {
   @Post('stadiums/:stadiumId/favorite')
   @Auth()
   @ApiOperation({
-    summary: 'Stadionni sevimlilarga qo\'shish',
-    description: 'Stadionni foydalanuvchining sevimlilar ro\'yxatiga qo\'shadi. Redis Set O(1) + PostgreSQL.',
+    summary: "Stadionni sevimlilarga qo'shish",
+    description:
+      "Stadionni foydalanuvchining sevimlilar ro'yxatiga qo'shadi. Redis Set O(1) + PostgreSQL.",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({
     status: 201,
-    description: 'Stadion sevimlilarga qo\'shildi',
+    description: "Stadion sevimlilarga qo'shildi",
     schema: {
       example: { added: true, savesCount: 42 },
     },
@@ -57,7 +57,8 @@ export class FavoritesController {
   @Auth()
   @ApiOperation({
     summary: 'Stadionni sevimlilardan olib tashlash',
-    description: 'Stadionni foydalanuvchining sevimlilar ro\'yxatidan olib tashlaydi.',
+    description:
+      "Stadionni foydalanuvchining sevimlilar ro'yxatidan olib tashlaydi.",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({
@@ -78,8 +79,8 @@ export class FavoritesController {
   @Post('stadiums/:stadiumId/favorite/toggle')
   @Auth()
   @ApiOperation({
-    summary: 'Stadionni sevimlilar toggle (qo\'shish / olib tashlash)',
-    description: 'Sevimlida bo\'lsa olib tashlaydi, bo\'lmasa qo\'shadi.',
+    summary: "Stadionni sevimlilar toggle (qo'shish / olib tashlash)",
+    description: "Sevimlida bo'lsa olib tashlaydi, bo'lmasa qo'shadi.",
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({
@@ -128,7 +129,8 @@ export class FavoritesController {
   @Get('stadiums/:stadiumId/saves-count')
   @ApiOperation({
     summary: 'Stadionni necha kishi saqlagan',
-    description: 'Stadionning umumiy sevimlilar soni (public — auth talab qilinmaydi).',
+    description:
+      'Stadionning umumiy sevimlilar soni (public — auth talab qilinmaydi).',
   })
   @ApiParam({ name: 'stadiumId', description: 'Stadion UUID' })
   @ApiResponse({
@@ -139,7 +141,8 @@ export class FavoritesController {
   async getStadiumSavesCount(
     @Param('stadiumId', ParseUUIDPipe) stadiumId: string,
   ) {
-    const savesCount = await this.favoritesService.getStadiumSavesCount(stadiumId);
+    const savesCount =
+      await this.favoritesService.getStadiumSavesCount(stadiumId);
     return { savesCount };
   }
 
@@ -151,11 +154,12 @@ export class FavoritesController {
   @Auth()
   @ApiOperation({
     summary: 'Mening sevimli stadionlarim',
-    description: 'Foydalanuvchining barcha sevimli stadionlari ro\'yxati (sahifalangan). Saralash: newest, oldest, price_asc, price_desc, rating_desc.',
+    description:
+      "Foydalanuvchining barcha sevimli stadionlari ro'yxati (sahifalangan). Saralash: newest, oldest, price_asc, price_desc, rating_desc.",
   })
   @ApiResponse({
     status: 200,
-    description: 'Sevimli stadionlar ro\'yxati',
+    description: "Sevimli stadionlar ro'yxati",
     schema: {
       example: {
         data: [
@@ -168,7 +172,14 @@ export class FavoritesController {
             region: { id: 1, name: 'Toshkent shahri' },
           },
         ],
-        meta: { total: 15, page: 1, limit: 20, totalPages: 1, hasNextPage: false, hasPreviousPage: false },
+        meta: {
+          total: 15,
+          page: 1,
+          limit: 20,
+          totalPages: 1,
+          hasNextPage: false,
+          hasPreviousPage: false,
+        },
       },
     },
   })

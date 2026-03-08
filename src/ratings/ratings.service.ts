@@ -55,7 +55,7 @@ export class RatingsService {
 
     // Stadion egasi o'z stadionini baholay olmaydi
     if (stadium.ownerId === userId) {
-      throw new ForbiddenException('O\'z stadioningizni baholay olmaysiz');
+      throw new ForbiddenException("O'z stadioningizni baholay olmaysiz");
     }
 
     // Foydalanuvchi allaqachon baholaganmi tekshirish
@@ -129,7 +129,7 @@ export class RatingsService {
     });
 
     return {
-      message: 'Baho muvaffaqiyatli o\'chirildi',
+      message: "Baho muvaffaqiyatli o'chirildi",
       stadiumRating: {
         averageRating,
         totalRatings,
@@ -209,7 +209,8 @@ export class RatingsService {
         // Dirty set ga qo'shish (15 min sync uchun)
         await client.sAdd(DIRTY_RATINGS_KEY, stadiumId).catch(() => {});
 
-        const avg = newCount > 0 ? parseFloat((newSum / newCount).toFixed(1)) : 0;
+        const avg =
+          newCount > 0 ? parseFloat((newSum / newCount).toFixed(1)) : 0;
         return { averageRating: avg, totalRatings: newCount };
       }
     } catch {}
@@ -237,9 +238,10 @@ export class RatingsService {
         await client.sAdd(DIRTY_RATINGS_KEY, stadiumId).catch(() => {});
 
         const correctedCount = Math.max(newCount, 0);
-        const avg = correctedCount > 0
-          ? parseFloat((Math.max(newSum, 0) / correctedCount).toFixed(1))
-          : 0;
+        const avg =
+          correctedCount > 0
+            ? parseFloat((Math.max(newSum, 0) / correctedCount).toFixed(1))
+            : 0;
         return { averageRating: avg, totalRatings: correctedCount };
       }
     } catch {}
@@ -289,7 +291,8 @@ export class RatingsService {
 
       for (const stadiumId of dirtyIds) {
         try {
-          const { averageRating, totalRatings } = await this.calculateFromDb(stadiumId);
+          const { averageRating, totalRatings } =
+            await this.calculateFromDb(stadiumId);
 
           // DB yangilash
           await this.stadiumRepository.update(stadiumId, {
@@ -309,7 +312,9 @@ export class RatingsService {
       // Dirty set tozalash
       await client.del(DIRTY_RATINGS_KEY).catch(() => {});
 
-      this.logger.log(`✅ Ratings sync tugadi: ${dirtyIds.length} stadion yangilandi`);
+      this.logger.log(
+        `✅ Ratings sync tugadi: ${dirtyIds.length} stadion yangilandi`,
+      );
     } catch (error: any) {
       this.logger.error(`❌ Ratings sync xatosi: ${error.message}`);
     }

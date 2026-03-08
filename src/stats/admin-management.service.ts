@@ -25,14 +25,16 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
-import * as bcrypt from 'bcrypt';
 import { User, UserRole } from '../users/entities/user.entity.js';
-import { CreateAdminDto, UpdateAdminDto, ToggleAdminFeatureDto } from './dto/index.js';
+import {
+  CreateAdminDto,
+  UpdateAdminDto,
+  ToggleAdminFeatureDto,
+} from './dto/index.js';
 
 @Injectable()
 export class AdminManagementService {
   private readonly logger = new Logger(AdminManagementService.name);
-  private readonly SALT_ROUNDS = 12;
 
   constructor(
     @InjectRepository(User)
@@ -51,14 +53,21 @@ export class AdminManagementService {
     const admins = await this.userRepository.find({
       where: { role: In([UserRole.ADMIN, UserRole.SUPERADMIN]) },
       select: [
-        'id', 'firstName', 'lastName', 'email', 'username',
-        'phone', 'role', 'isActive', 'isEmailVerified',
-        'createdAt', 'updatedAt',
+        'id',
+        'firstName',
+        'lastName',
+        'email',
+        'username',
+        'phone',
+        'role',
+        'isActive',
+        'createdAt',
+        'updatedAt',
       ],
       order: { role: 'ASC', createdAt: 'ASC' },
     });
 
-    return admins.map(admin => ({
+    return admins.map((admin) => ({
       ...admin,
       isSuperadmin: admin.role === UserRole.SUPERADMIN,
       canBeModified: admin.role !== UserRole.SUPERADMIN,
@@ -70,46 +79,76 @@ export class AdminManagementService {
   // ================================================================
 
   /**
-   * Yangi admin yaratish.
-   * Superadmin tomonidan chaqiriladi.
-   * Agar email allaqachon mavjud bo'lsa — xatolik.
+   * Yangi admin yaratish yoki mavjud foydalanuvchini admin qilish.
+   * Telegram ID bo'yicha foydalanuvchi topiladi yoki yaratiladi.
    */
   async createAdmin(dto: CreateAdminDto): Promise<any> {
-    // Email tekshiruvi
+    // telegramId tekshiruvi
     const existing = await this.userRepository.findOne({
-      where: { email: dto.email },
+      where: { telegramId: dto.telegramId },
     });
 
     if (existing) {
-      throw new ConflictException(
-        `${dto.email} emaili allaqachon tizimda mavjud`,
+      if (
+        existing.role === UserRole.ADMIN ||
+        existing.role === UserRole.SUPERADMIN
+      ) {
+        throw new ConflictException(
+          `Telegram ID ${dto.telegramId} allaqachon admin/superadmin`,
+        );
+      }
+
+      // Mavjud userni admin qilish
+      existing.role = UserRole.ADMIN;
+      existing.isActive = true;
+      if (dto.firstName) existing.firstName = dto.firstName;
+      if (dto.lastName) existing.lastName = dto.lastName;
+      if (dto.phone) existing.phone = dto.phone;
+
+      const saved = await this.userRepository.save(existing);
+
+      this.logger.log(
+        `✅ Mavjud foydalanuvchi admin qilindi: tgId=${dto.telegramId} (ID: ${saved.id})`,
       );
+
+      return {
+        message: 'Foydalanuvchi admin qilindi',
+        admin: {
+          id: saved.id,
+          telegramId: saved.telegramId,
+          firstName: saved.firstName,
+          lastName: saved.lastName,
+          role: saved.role,
+          isActive: saved.isActive,
+          createdAt: saved.createdAt,
+        },
+      };
     }
 
-    const hashedPassword = await bcrypt.hash(dto.password, this.SALT_ROUNDS);
-
+    // Yangi admin yaratish
     const admin = this.userRepository.create({
-      firstName: dto.firstName,
-      lastName: dto.lastName,
-      email: dto.email,
-      password: hashedPassword,
+      telegramId: dto.telegramId,
+      firstName: dto.firstName || 'Admin',
+      lastName: dto.lastName || 'User',
+      email: null,
       phone: dto.phone || undefined,
       role: UserRole.ADMIN,
-      isEmailVerified: true, // Admin yaratilganda avtomatik tasdiqlangan
       isActive: true,
     });
 
     const saved = await this.userRepository.save(admin);
 
-    this.logger.log(`✅ Yangi admin yaratildi: ${saved.email} (ID: ${saved.id})`);
+    this.logger.log(
+      `✅ Yangi admin yaratildi: tgId=${dto.telegramId} (ID: ${saved.id})`,
+    );
 
     return {
       message: 'Admin muvaffaqiyatli yaratildi',
       admin: {
         id: saved.id,
+        telegramId: saved.telegramId,
         firstName: saved.firstName,
         lastName: saved.lastName,
-        email: saved.email,
         role: saved.role,
         isActive: saved.isActive,
         createdAt: saved.createdAt,
@@ -143,7 +182,7 @@ export class AdminManagementService {
       // Faqat ism/familiya/telefon yangilanishi mumkin, isActive EMAS
       if (dto.isActive !== undefined) {
         throw new ForbiddenException(
-          'Superadmin faollik holatini o\'zgartirib bo\'lmaydi',
+          "Superadmin faollik holatini o'zgartirib bo'lmaydi",
         );
       }
     }
@@ -203,8 +242,8 @@ export class AdminManagementService {
     // Superadminni o'zgartirib bo'lmaydi
     if (user.role === UserRole.SUPERADMIN) {
       throw new ForbiddenException(
-        'Superadmin huquqini o\'zgartirib bo\'lmaydi. ' +
-        'Superadmin faqat .env orqali boshqariladi.',
+        "Superadmin huquqini o'zgartirib bo'lmaydi. " +
+          'Superadmin faqat .env orqali boshqariladi.',
       );
     }
 
@@ -222,7 +261,7 @@ export class AdminManagementService {
 
     this.logger.log(
       `🔄 Admin toggle: ${user.email} | ${previousRole} → ${user.role} ` +
-      `(${dto.isAdminEnabled ? 'YOQILDI' : 'O\'CHIRILDI'})`,
+        `(${dto.isAdminEnabled ? 'YOQILDI' : "O'CHIRILDI"})`,
     );
 
     return {
@@ -252,9 +291,16 @@ export class AdminManagementService {
         role: In([UserRole.ADMIN, UserRole.SUPERADMIN]),
       },
       select: [
-        'id', 'firstName', 'lastName', 'email', 'username',
-        'phone', 'role', 'isActive', 'isEmailVerified',
-        'createdAt', 'updatedAt',
+        'id',
+        'firstName',
+        'lastName',
+        'email',
+        'username',
+        'phone',
+        'role',
+        'isActive',
+        'createdAt',
+        'updatedAt',
       ],
     });
 
